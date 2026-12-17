@@ -2344,8 +2344,8 @@ export default function App() {
                       전체 기간
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="min-w-0">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="min-w-0 overflow-hidden">
                       <label className="block text-[11px] font-semibold text-[#5C5349] mb-1">
                         시작일
                       </label>
@@ -2354,10 +2354,10 @@ export default function App() {
                         value={exportStartDate}
                         max={todayStr}
                         onChange={(e) => setExportStartDate(e.target.value)}
-                        className="w-full min-w-0 box-border px-2.5 py-2 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-xs font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                        className="block w-full min-w-0 max-w-full box-border appearance-none px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                       />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 overflow-hidden">
                       <label className="block text-[11px] font-semibold text-[#5C5349] mb-1">
                         종료일
                       </label>
@@ -2366,7 +2366,7 @@ export default function App() {
                         value={exportEndDate}
                         max={todayStr}
                         onChange={(e) => setExportEndDate(e.target.value)}
-                        className="w-full min-w-0 box-border px-2.5 py-2 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-xs font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                        className="block w-full min-w-0 max-w-full box-border appearance-none px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                       />
                     </div>
                   </div>
