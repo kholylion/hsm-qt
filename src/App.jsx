@@ -429,6 +429,7 @@ export default function App() {
 
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [memberSearch, setMemberSearch] = useState('');
+  const [memberSortMode, setMemberSortMode] = useState('name'); // 'name' | 'cell'
   const [newDevotion, setNewDevotion] = useState({
     date: todayStr,
     videoUrl: '',
@@ -634,35 +635,71 @@ export default function App() {
   const publicMeditations = useMemo(() => {
     return meditations.filter((m) => {
       if (!m.isPublic) return false;
-      if (m.date !== communityDate) return false;
-      if (cellFilter === 'all') return true;
-      return m.cellGroup === cellFilter;
+      if (communityDate && m.date !== communityDate) return false;
+      if (cellFilter !== 'all' && m.cellGroup !== cellFilter) return false;
+      return true;
     });
-  }, [meditations, cellFilter, communityDate]);
+  }, [meditations, communityDate, cellFilter]);
 
-  // 관리자: 검색 필터링된 성도 명단
+  // 관리자: 검색 필터링된 성도 명단 (이름 가나다순 정렬)
   const filteredMembers = useMemo(() => {
     const q = memberSearch.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.email.toLowerCase().includes(q) ||
-        getCellGroupName(m.cellGroup).toLowerCase().includes(q)
-    );
+    const list = !q
+      ? members
+      : members.filter(
+          (m) =>
+            m.name.toLowerCase().includes(q) ||
+            m.email.toLowerCase().includes(q) ||
+            getCellGroupName(m.cellGroup).toLowerCase().includes(q)
+        );
+    return list
+      .slice()
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   }, [members, memberSearch]);
 
-  // 관리자 명단 정보 연결
-  const adminList = useMemo(() => {
-    return adminEmails.map((email) => {
-      const matched = members.find((m) => m.email === email);
-      return {
-        email,
-        name: matched?.name || '미등록 회원',
-        cellGroup: matched?.cellGroup || '-',
-        isSuper: email === SUPER_ADMIN_EMAIL,
-      };
+  // 관리자: 속교회별 가나다순 그룹화된 성도 명단
+  const groupedMembersByCell = useMemo(() => {
+    const groups = [];
+    const cellOrder = new Map(CELL_GROUPS.map((c, idx) => [c.id, idx]));
+    const bucket = new Map();
+
+    filteredMembers.forEach((m) => {
+      const key = m.cellGroup || 'visitor';
+      if (!bucket.has(key)) bucket.set(key, []);
+      bucket.get(key).push(m);
     });
+
+    const sortedKeys = Array.from(bucket.keys()).sort((a, b) => {
+      const ia = cellOrder.has(a) ? cellOrder.get(a) : 999;
+      const ib = cellOrder.has(b) ? cellOrder.get(b) : 999;
+      if (ia !== ib) return ia - ib;
+      return getCellGroupName(a).localeCompare(getCellGroupName(b), 'ko');
+    });
+
+    sortedKeys.forEach((key) => {
+      groups.push({
+        id: key,
+        name: getCellGroupName(key),
+        members: bucket.get(key), // filteredMembers가 이미 가나다순 정렬됨
+      });
+    });
+
+    return groups;
+  }, [filteredMembers]);
+
+  // 관리자 명단 정보 연결 (이름 가나다순 정렬)
+  const adminList = useMemo(() => {
+    return adminEmails
+      .map((email) => {
+        const matched = members.find((m) => m.email === email);
+        return {
+          email,
+          name: matched?.name || '미등록 회원',
+          cellGroup: matched?.cellGroup || '-',
+          isSuper: email === SUPER_ADMIN_EMAIL,
+        };
+      })
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   }, [adminEmails, members]);
 
   // 관리자: 일별 묵상 통계 (총 건수 및 속교회별 건수·명단)
@@ -2580,9 +2617,35 @@ export default function App() {
 
             {adminSubTab === 'members' && (
               <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5">
-                <h3 className="font-bold text-[15px] text-[#262320]">
-                  가입 성도 명단 ({filteredMembers.length}명)
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-[15px] text-[#262320]">
+                    가입 성도 명단 ({filteredMembers.length}명)
+                  </h3>
+                  <div className="flex gap-1 bg-[#F5F2EB] p-1 rounded-xl shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMemberSortMode('name')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                        memberSortMode === 'name'
+                          ? 'bg-[#262320] text-white'
+                          : 'text-[#8E8478] hover:text-[#262320]'
+                      }`}
+                    >
+                      가나다순
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMemberSortMode('cell')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                        memberSortMode === 'cell'
+                          ? 'bg-[#262320] text-white'
+                          : 'text-[#8E8478] hover:text-[#262320]'
+                      }`}
+                    >
+                      속교회별
+                    </button>
+                  </div>
+                </div>
                 <div className="relative">
                   <Search className="w-4 h-4 text-[#A9A094] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -2593,41 +2656,87 @@ export default function App() {
                     className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                   />
                 </div>
-                <div className="divide-y divide-[#F3EFE8]">
-                  {filteredMembers.map((m) => (
-                    <div
-                      key={m.uid}
-                      className="py-3 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-sm text-[#262320]">
-                          {m.name}{' '}
-                          <span className="text-xs font-normal text-[#8E8478]">
-                            · {getCellGroupName(m.cellGroup)}
-                          </span>
-                        </p>
-                        <p className="text-xs text-[#8E8478] truncate">
-                          {m.email}
-                        </p>
+                {filteredMembers.length === 0 ? (
+                  <p className="text-xs text-[#8E8478] text-center py-4">
+                    검색 결과가 없습니다.
+                  </p>
+                ) : memberSortMode === 'name' ? (
+                  <div className="divide-y divide-[#F3EFE8]">
+                    {filteredMembers.map((m) => (
+                      <div
+                        key={m.uid}
+                        className="py-3 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-[#262320]">
+                            {m.name}{' '}
+                            <span className="text-xs font-normal text-[#8E8478]">
+                              · {getCellGroupName(m.cellGroup)}
+                            </span>
+                          </p>
+                          <p className="text-xs text-[#8E8478] truncate">
+                            {m.email}
+                          </p>
+                        </div>
+                        {m.email !== SUPER_ADMIN_EMAIL && (
+                          <button
+                            type="button"
+                            onClick={() => setMemberToDelete(m)}
+                            className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition"
+                            title="성도 탈퇴/삭제"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
-                      {m.email !== SUPER_ADMIN_EMAIL && (
-                        <button
-                          type="button"
-                          onClick={() => setMemberToDelete(m)}
-                          className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition"
-                          title="성도 탈퇴/삭제"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {filteredMembers.length === 0 && (
-                    <p className="text-xs text-[#8E8478] text-center py-4">
-                      검색 결과가 없습니다.
-                    </p>
-                  )}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {groupedMembersByCell.map((group) => (
+                      <div
+                        key={group.id}
+                        className="rounded-2xl border border-[#EAE5DC] overflow-hidden"
+                      >
+                        <div className="px-4 py-2 bg-[#FAF9F6] border-b border-[#F3EFE8] flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#262320]">
+                            {group.name}
+                          </span>
+                          <span className="text-xs font-bold text-[#C49A45]">
+                            {group.members.length}명
+                          </span>
+                        </div>
+                        <div className="divide-y divide-[#F3EFE8] px-4">
+                          {group.members.map((m) => (
+                            <div
+                              key={m.uid}
+                              className="py-2.5 flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-sm text-[#262320]">
+                                  {m.name}
+                                </p>
+                                <p className="text-xs text-[#8E8478] truncate">
+                                  {m.email}
+                                </p>
+                              </div>
+                              {m.email !== SUPER_ADMIN_EMAIL && (
+                                <button
+                                  type="button"
+                                  onClick={() => setMemberToDelete(m)}
+                                  className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition"
+                                  title="성도 탈퇴/삭제"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
