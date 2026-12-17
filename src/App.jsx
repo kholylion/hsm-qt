@@ -93,7 +93,8 @@ const CELL_GROUPS = [
   { id: 'youth', name: '청년교회' },
   { id: 'teen-high', name: '청소년교회(고)' },
   { id: 'teen-mid', name: '청소년교회(중)' },
-  { id: 'attending', name: '출석 교인' }
+  { id: 'attending', name: '출석 교인' },
+  { id: 'pastor', name: '교역자' }
 ];
 
 // KST(한국 시간) 기준 YYYY-MM-DD 문자열 반환
@@ -1186,7 +1187,7 @@ export default function App() {
                   className="flex-1 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-xs font-semibold text-[#2C2A29] focus:outline-none"
                 >
                   <option value="ALL">전체 교회 나눔 보기</option>
-                  {CELL_GROUPS.map((c) => (
+                  {CELL_GROUPS.filter((c) => c.id !== 'pastor').map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} {c.id === userProfile?.cellId ? '(내 속교회)' : ''}
                     </option>
