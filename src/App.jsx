@@ -557,13 +557,19 @@ export default function App() {
       .sort((a, b) => (a.date < b.date ? 1 : -1));
   }, [meditations, currentUser]);
 
-  // 선택한 날짜에 이미 작성한 나의 묵상 확인 (하루 1묵상 제한)
+  // 묵상 달력을 펼쳤을 때는 선택한 날짜의 묵상만 필터링하여 표시
+  const displayedMyMeditations = useMemo(() => {
+    if (showCalendar && selectedCalendarDate) {
+      return myMeditations.filter((m) => m.date === selectedCalendarDate);
+    }
+    return myMeditations;
+  }, [myMeditations, showCalendar, selectedCalendarDate]);
+
+  // 선택한 날짜에 본인이 이미 작성한 묵상이 있는지 확인 (하루 1회 제한)
   const todayMyMeditation = useMemo(() => {
     if (!currentUser) return null;
-    return (
-      meditations.find(
-        (m) => m.userId === currentUser.uid && m.date === selectedDate
-      ) || null
+    return meditations.find(
+      (m) => m.userId === currentUser.uid && m.date === selectedDate
     );
   }, [meditations, currentUser, selectedDate]);
 
@@ -1890,15 +1896,30 @@ export default function App() {
 
             {/* 내가 작성한 묵상 목록 */}
             <div className="space-y-3 pt-1">
-              <h3 className="font-bold text-[15px] text-[#262320] px-1">
-                내가 작성한 묵상 ({myMeditations.length})
-              </h3>
-              {myMeditations.length === 0 ? (
+              <div className="flex items-center justify-between px-1">
+                <h3 className="font-bold text-[15px] text-[#262320]">
+                  {showCalendar && selectedCalendarDate
+                    ? `${selectedCalendarDate} 묵상 (${displayedMyMeditations.length})`
+                    : `내가 작성한 묵상 (${myMeditations.length})`}
+                </h3>
+                {showCalendar && selectedCalendarDate && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCalendarDate('')}
+                    className="text-xs font-semibold text-[#C49A45] hover:underline"
+                  >
+                    전체 보기
+                  </button>
+                )}
+              </div>
+              {displayedMyMeditations.length === 0 ? (
                 <div className="bg-white rounded-3xl p-8 text-center text-[#8E8478] text-sm border border-[#EAE5DC]">
-                  아직 작성한 묵상이 없습니다.
+                  {showCalendar && selectedCalendarDate
+                    ? `${selectedCalendarDate}에 작성한 묵상이 없습니다.`
+                    : '아직 작성한 묵상이 없습니다.'}
                 </div>
               ) : (
-                myMeditations.map((m) => {
+                displayedMyMeditations.map((m) => {
                   const isEditing = editingId === m.id;
                   return (
                     <div
