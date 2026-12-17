@@ -850,6 +850,10 @@ export default function App() {
         showToast('비밀번호를 입력해 주세요.');
         return;
       }
+      if (authForm.password.length < 4) {
+        showToast('비밀번호는 4자리 이상 입력해 주세요.');
+        return;
+      }
       if (authForm.password !== authForm.passwordConfirm) {
         showToast('비밀번호가 일치하지 않습니다. 다시 옳게 입력해 주세요.');
         return;
@@ -1281,9 +1285,16 @@ export default function App() {
                 onChange={(e) =>
                   setAuthForm({ ...authForm, password: e.target.value })
                 }
-                placeholder="비밀번호를 입력해 주세요"
+                placeholder="비밀번호를 입력해 주세요 (4자리 이상)"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#DED8CE] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
               />
+              {authMode === 'signup' &&
+                authForm.password &&
+                authForm.password.length < 4 && (
+                  <p className="mt-1.5 text-xs font-medium text-red-600">
+                    비밀번호는 4자리 이상 입력해 주세요.
+                  </p>
+                )}
             </div>
 
             {authMode === 'signup' && (
