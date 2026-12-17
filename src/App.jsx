@@ -42,6 +42,7 @@ import {
   Award,
   CheckCircle2,
   UserCog,
+  Download,
 } from 'lucide-react';
 
 // Firebase 초기화 (미리보기 환경변수 우선, 없으면 본인의 Firebase 프로젝트 설정 값 사용)
@@ -308,6 +309,8 @@ export default function App() {
   const [statsDate, setStatsDate] = useState(todayStr);
   const [statsMonth, setStatsMonth] = useState(todayStr.slice(0, 7));
   const [selectedStatsCell, setSelectedStatsCell] = useState(null);
+  const [exportStartDate, setExportStartDate] = useState(`${todayStr.slice(0, 7)}-01`);
+  const [exportEndDate, setExportEndDate] = useState(todayStr);
 
   // 데이터 상태 (Firestore 실시간 연동)
   const [members, setMembers] = useState([]);
@@ -789,6 +792,98 @@ export default function App() {
       dateList,
     };
   }, [meditations, statsMonth]);
+
+  // 관리자: 선택 기간 묵상 Excel/CSV 다운로드
+  const handleSelectAllExportDates = () => {
+    if (meditations.length === 0) {
+      showToast('등록된 묵상이 없습니다.');
+      return;
+    }
+    const dates = meditations
+      .map((m) => m.date)
+      .filter(Boolean)
+      .sort();
+    setExportStartDate(dates[0]);
+    setExportEndDate(dates[dates.length - 1]);
+  };
+
+  const handleDownloadCSV = () => {
+    if (!exportStartDate || !exportEndDate) {
+      showToast('시작일과 종료일을 모두 선택해 주세요.');
+      return;
+    }
+    if (exportStartDate > exportEndDate) {
+      showToast('시작일이 종료일보다 늦을 수 없습니다.');
+      return;
+    }
+
+    const targets = meditations
+      .filter(
+        (m) => m.date && m.date >= exportStartDate && m.date <= exportEndDate
+      )
+      .slice()
+      .sort((a, b) => {
+        if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+        return (a.authorName || '').localeCompare(b.authorName || '', 'ko');
+      });
+
+    if (targets.length === 0) {
+      showToast('선택한 기간에 작성된 묵상이 없습니다.');
+      return;
+    }
+
+    const escapeCsv = (val) => {
+      const str = String(val ?? '');
+      if (str.includes('"') || str.includes(',') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const headers = [
+      '날짜',
+      '이름',
+      '속교회',
+      '공개여부',
+      '묵상내용',
+      '아멘',
+      '은혜',
+      '감사',
+      '찬양',
+    ];
+
+    const rows = targets.map((m) => {
+      const r = m.reactions || {};
+      return [
+        escapeCsv(m.date),
+        escapeCsv(m.authorName),
+        escapeCsv(getCellGroupName(m.cellGroup)),
+        escapeCsv(m.isPublic ? '공개' : '비공개'),
+        escapeCsv(m.content),
+        escapeCsv(r.amen || 0),
+        escapeCsv(r.grace || 0),
+        escapeCsv(r.thanks || 0),
+        escapeCsv(r.praise || 0),
+      ].join(',');
+    });
+
+    // 엑셀에서 한글 깨짐 방지를 위한 UTF-8 BOM 포함
+    const csvContent = `\uFEFF${headers.join(',')}\n${rows.join('\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute(
+      'download',
+      `한소망교회_묵상기록_${exportStartDate}_${exportEndDate}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    showToast(`${targets.length}건의 묵상 기록이 다운로드되었습니다.`);
+  };
 
   // 묵상 글 등록 (하루에 1개만 작성 가능)
   const handlePostMeditation = async (e) => {
@@ -2234,6 +2329,57 @@ export default function App() {
 
             {adminSubTab === 'stats' && (
               <div className="space-y-4">
+                {/* 묵상 기록 Excel/CSV 백업 다운로드 카드 */}
+                <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-bold text-[15px] text-[#262320] flex items-center gap-1.5">
+                      <Download className="w-4 h-4 text-[#C49A45]" />
+                      묵상 기록 Excel(CSV) 다운로드
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={handleSelectAllExportDates}
+                      className="text-[11px] font-bold text-[#C49A45] bg-[#FBF2DC] px-2.5 py-1 rounded-full hover:bg-[#F5E6C1] transition shrink-0"
+                    >
+                      전체 기간
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="min-w-0">
+                      <label className="block text-[11px] font-semibold text-[#5C5349] mb-1">
+                        시작일
+                      </label>
+                      <input
+                        type="date"
+                        value={exportStartDate}
+                        max={todayStr}
+                        onChange={(e) => setExportStartDate(e.target.value)}
+                        className="w-full min-w-0 box-border px-2.5 py-2 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-xs font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block text-[11px] font-semibold text-[#5C5349] mb-1">
+                        종료일
+                      </label>
+                      <input
+                        type="date"
+                        value={exportEndDate}
+                        max={todayStr}
+                        onChange={(e) => setExportEndDate(e.target.value)}
+                        className="w-full min-w-0 box-border px-2.5 py-2 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-xs font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDownloadCSV}
+                    className="w-full py-2.5 rounded-2xl bg-[#262320] hover:bg-[#3A3531] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm"
+                  >
+                    <Download className="w-4 h-4 text-[#E6B873]" />
+                    선택 기간 Excel(CSV) 다운로드
+                  </button>
+                </div>
+
                 {/* 일별 / 월별 전환 탭 */}
                 <div className="flex gap-1.5 bg-white p-1.5 rounded-2xl border border-[#EAE5DC] shadow-sm">
                   <button
