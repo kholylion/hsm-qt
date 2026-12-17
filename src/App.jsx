@@ -280,6 +280,7 @@ export default function App() {
 
   // Firebase Auth 사용자 상태
   const [firebaseUser, setFirebaseUser] = useState(null);
+  const [authError, setAuthError] = useState('');
 
   // 로그인/회원가입 상태 (앱 내부 성도 계정)
   const [currentUser, setCurrentUser] = useState(null);
@@ -303,7 +304,10 @@ export default function App() {
 
   // 1) Firebase 인증 초기화 및 상태 감지
   useEffect(() => {
-    if (!auth) return;
+    if (!auth) {
+      setAuthError('Firebase 설정이 연결되지 않았습니다.');
+      return;
+    }
     const initAuth = async () => {
       try {
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
@@ -311,13 +315,16 @@ export default function App() {
         } else {
           await signInAnonymously(auth);
         }
+        setAuthError('');
       } catch (err) {
         console.error('Auth error:', err);
+        setAuthError(err?.code || err?.message || 'Firebase 인증 오류');
       }
     };
     initAuth();
     const unsubscribe = onAuthStateChanged(auth, (u) => {
       setFirebaseUser(u);
+      if (u) setAuthError('');
     });
     return () => unsubscribe();
   }, []);
@@ -797,7 +804,11 @@ export default function App() {
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     if (!firebaseUser) {
-      showToast('서버에 연결 중입니다. 잠시 후 다시 시도해 주세요.');
+      showToast(
+        authError
+          ? `서버 연결 오류: ${authError}`
+          : '서버에 연결 중입니다. 잠시 후 다시 시도해 주세요.'
+      );
       return;
     }
 
