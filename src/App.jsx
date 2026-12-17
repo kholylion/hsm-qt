@@ -48,7 +48,8 @@ import {
   AlertCircle,
   User,
   Music,
-  Search
+  Search,
+  Shield
 } from 'lucide-react';
 
 // =====================================================================
@@ -251,7 +252,7 @@ export default function App() {
 
   // 탭 및 날짜 상태
   const [activeTab, setActiveTab] = useState('today'); // today | cell | my | admin
-  const [adminSubTab, setAdminSubTab] = useState('devotion'); // devotion | members
+  const [adminSubTab, setAdminSubTab] = useState('devotion'); // devotion | members | admins
   const [selectedDate, setSelectedDate] = useState(getKSTDateString(0));
   const [boardCellFilter, setBoardCellFilter] = useState('ALL');
   const [showCalendar, setShowCalendar] = useState(false);
@@ -918,6 +919,20 @@ export default function App() {
         (m.email || '').toLowerCase().includes(q)
     );
   }, [memberList, memberSearch]);
+
+  // 관리자 명단 (이메일 목록과 가입 성도 정보 매칭)
+  const adminDetailsList = useMemo(() => {
+    return adminEmails.map((em) => {
+      const lower = em.toLowerCase();
+      const matched = memberList.find((m) => (m.email || '').toLowerCase() === lower);
+      return {
+        email: em,
+        name: matched?.name || (lower === SUPER_ADMIN_EMAIL.toLowerCase() ? '최고 관리자' : '미가입(예정)'),
+        cellName: matched?.cellName || '-',
+        isSuperAdmin: lower === SUPER_ADMIN_EMAIL.toLowerCase()
+      };
+    });
+  }, [adminEmails, memberList]);
 
   // 최근 7일 출석 체크 날짜 배열
   const recentSevenDays = useMemo(() => {
@@ -1611,34 +1626,46 @@ export default function App() {
           )}
 
           {/* =======================================================
-              TAB 4: 관리자 (영상·권한 관리 / 성도 명단)
+              TAB 4: 관리자 (영상·권한 관리 / 성도 명단 / 관리자 명단)
              ======================================================= */}
           {activeTab === 'admin' && isAdmin && (
             <div className="space-y-4">
               {/* 관리자 하위 메뉴 전환 */}
-              <div className="flex bg-[#EFECE6] p-1 rounded-2xl">
+              <div className="flex bg-[#EFECE6] p-1 rounded-2xl gap-1">
                 <button
                   type="button"
                   onClick={() => setAdminSubTab('devotion')}
-                  className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${
+                  className={`flex-1 py-2 text-[11px] font-bold rounded-xl transition ${
                     adminSubTab === 'devotion'
                       ? 'bg-white text-[#2C2A29] shadow-sm'
                       : 'text-[#7A736A]'
                   }`}
                 >
-                  영상 · 권한 관리
+                  영상 관리
                 </button>
                 <button
                   type="button"
                   onClick={() => setAdminSubTab('members')}
-                  className={`flex-1 py-2 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1 ${
+                  className={`flex-1 py-2 text-[11px] font-bold rounded-xl transition flex items-center justify-center gap-1 ${
                     adminSubTab === 'members'
                       ? 'bg-white text-[#2C2A29] shadow-sm'
                       : 'text-[#7A736A]'
                   }`}
                 >
                   <Users className="w-3.5 h-3.5" />
-                  성도 명단 ({memberList.length})
+                  성도 ({memberList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminSubTab('admins')}
+                  className={`flex-1 py-2 text-[11px] font-bold rounded-xl transition flex items-center justify-center gap-1 ${
+                    adminSubTab === 'admins'
+                      ? 'bg-white text-[#2C2A29] shadow-sm'
+                      : 'text-[#7A736A]'
+                  }`}
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  관리자 ({adminEmails.length})
                 </button>
               </div>
 
@@ -1708,48 +1735,6 @@ export default function App() {
                           </div>
                         ))
                     )}
-                  </div>
-
-                  <div className="bg-white rounded-3xl p-5 border border-[#ECE6DA] shadow-sm space-y-3">
-                    <h3 className="text-sm font-bold text-[#2C2A29]">관리자 권한 부여</h3>
-                    <form onSubmit={handleAddAdminEmail} className="flex gap-2">
-                      <input
-                        type="email"
-                        value={newAdminEmail}
-                        onChange={(e) => setNewAdminEmail(e.target.value)}
-                        placeholder="추가할 이메일 입력"
-                        className="flex-1 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-xs focus:outline-none focus:ring-2 focus:ring-[#C59B48]/40"
-                        required
-                      />
-                      <button
-                        type="submit"
-                        disabled={submittingAdminRole}
-                        className="px-4 py-2 rounded-xl bg-[#2C2A29] text-white text-xs font-semibold hover:bg-[#3F3C3A] transition shrink-0 disabled:opacity-60"
-                      >
-                        부여
-                      </button>
-                    </form>
-                    <div className="space-y-1.5">
-                      {adminEmails.map((em) => (
-                        <div
-                          key={em}
-                          className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#ECE6DA] text-xs"
-                        >
-                          <span className="text-[#2C2A29] truncate">{em}</span>
-                          {em.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() ? (
-                            <span className="text-[10px] font-bold text-[#C59B48] shrink-0">최고 관리자</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveAdminEmail(em)}
-                              className="text-[10px] font-semibold text-red-600 hover:underline shrink-0"
-                            >
-                              해제
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
                   </div>
                 </>
               )}
@@ -1825,6 +1810,78 @@ export default function App() {
                       })}
                     </div>
                   )}
+                </div>
+              )}
+
+              {adminSubTab === 'admins' && (
+                <div className="bg-white rounded-3xl p-5 border border-[#ECE6DA] shadow-sm space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-[#2C2A29] flex items-center gap-2">
+                      <Shield className="w-5 h-5 text-[#C59B48]" />
+                      관리자 명단
+                    </h2>
+                    <span className="text-xs font-semibold text-[#C59B48] bg-[#C59B48]/10 px-2.5 py-1 rounded-full">
+                      총 {adminDetailsList.length}명
+                    </span>
+                  </div>
+
+                  {/* 새 관리자 임명 폼 */}
+                  <form onSubmit={handleAddAdminEmail} className="flex gap-2">
+                    <input
+                      type="email"
+                      value={newAdminEmail}
+                      onChange={(e) => setNewAdminEmail(e.target.value)}
+                      placeholder="관리자로 추가할 이메일 입력"
+                      className="flex-1 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-xs focus:outline-none focus:ring-2 focus:ring-[#C59B48]/40"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      disabled={submittingAdminRole}
+                      className="px-4 py-2 rounded-xl bg-[#2C2A29] text-white text-xs font-semibold hover:bg-[#3F3C3A] transition shrink-0 disabled:opacity-60"
+                    >
+                      임명
+                    </button>
+                  </form>
+
+                  {/* 현재 임명된 관리자 목록 */}
+                  <div className="space-y-2">
+                    {adminDetailsList.map((adminItem) => (
+                      <div
+                        key={adminItem.email}
+                        className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#ECE6DA] gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-sm font-bold text-[#2C2A29]">
+                              {adminItem.name}
+                            </span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#EAE4D8] text-[#5A544C]">
+                              {adminItem.cellName}
+                            </span>
+                            {adminItem.isSuperAdmin && (
+                              <span className="text-[10px] font-bold text-[#C59B48]">
+                                최고 관리자
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-[#7A736A] truncate mt-0.5">
+                            {adminItem.email}
+                          </p>
+                        </div>
+                        {!adminItem.isSuperAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAdminEmail(adminItem.email)}
+                            title="관리자 권한 삭제"
+                            className="p-2 rounded-xl text-[#9A9389] hover:bg-red-50 hover:text-red-600 transition shrink-0"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
