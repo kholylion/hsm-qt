@@ -604,21 +604,17 @@ export default function App() {
     });
   }, [completedDateSet, todayStr]);
 
-  // 연속 출석 일수 계산
+  // 연속 출석 일수 계산 -> 매달 1일 자동 리셋되는 이번 달 묵상 일수 계산
   const streakCount = useMemo(() => {
+    const currentMonthPrefix = todayStr.slice(0, 7);
     let count = 0;
-    for (let i = 0; i < 365; i++) {
-      const d = getOffsetDateStr(-i);
-      if (completedDateSet.has(d)) {
+    completedDateSet.forEach((d) => {
+      if (d.startsWith(currentMonthPrefix)) {
         count += 1;
-      } else if (i === 0) {
-        continue;
-      } else {
-        break;
       }
-    }
+    });
     return count;
-  }, [completedDateSet]);
+  }, [completedDateSet, todayStr]);
 
   // 이번 달 묵상 횟수
   const currentMonthCount = useMemo(() => {
@@ -1917,14 +1913,14 @@ export default function App() {
         {/* TAB 3: 나의 묵상 */}
         {activeTab === 'my' && (
           <section className="space-y-4">
-            {/* 다크 연속 묵상 출석 카드 */}
+            {/* 다크 이번 달 묵상 출석 카드 */}
             <div className="bg-gradient-to-br from-[#2B2621] to-[#3B332B] text-white rounded-3xl p-5 shadow-md space-y-5">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-xs text-[#C7BCAF]">나의 연속 묵상 출석</p>
+                  <p className="text-xs text-[#C7BCAF]">나의 이번 달 묵상 출석</p>
                   <h2 className="text-xl font-bold mt-1 flex items-center gap-2">
                     <Flame className="w-5 h-5 text-[#E6B873] fill-[#E6B873]" />
-                    {streakCount}일 연속 묵상 중
+                    {streakCount}일 묵상 중
                   </h2>
                 </div>
                 <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center">
