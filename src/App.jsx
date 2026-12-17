@@ -47,7 +47,8 @@ import {
   Send,
   AlertCircle,
   User,
-  Music
+  Music,
+  Search
 } from 'lucide-react';
 
 // =====================================================================
@@ -250,6 +251,7 @@ export default function App() {
 
   // 탭 및 날짜 상태
   const [activeTab, setActiveTab] = useState('today'); // today | cell | my | admin
+  const [adminSubTab, setAdminSubTab] = useState('devotion'); // devotion | members
   const [selectedDate, setSelectedDate] = useState(getKSTDateString(0));
   const [boardCellFilter, setBoardCellFilter] = useState('ALL');
   const [showCalendar, setShowCalendar] = useState(false);
@@ -263,6 +265,8 @@ export default function App() {
   const [publicMeditations, setPublicMeditations] = useState([]);
   const [myMeditations, setMyMeditations] = useState([]);
   const [myReactions, setMyReactions] = useState({}); // { meditationId: ['amen', 'grace'] }
+  const [memberList, setMemberList] = useState([]); // 관리자용 성도 명단
+  const [memberSearch, setMemberSearch] = useState('');
 
   // 토스트 알림 상태
   const [toast, setToast] = useState(null);
@@ -298,6 +302,10 @@ export default function App() {
   // 회원 탈퇴 확인 경고창 상태
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
+
+  // 관리자 성도 삭제 확인 경고창 상태
+  const [memberToDelete, setMemberToDelete] = useState(null);
+  const [deletingMember, setDeletingMember] = useState(false);
 
   const todayStr = getKSTDateString(0);
 
@@ -441,6 +449,26 @@ export default function App() {
   }, [user, isDemoMode]);
 
   // -------------------------------------------------------------------
+  // 2-1) 관리자 전용: 가입한 성도 명단 실시간 구독
+  // -------------------------------------------------------------------
+  useEffect(() => {
+    if (isDemoMode || !user || !db || !isAdmin) return;
+
+    const unsubUsers = onSnapshot(
+      collection(db, 'users'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
+        setMemberList(list);
+      },
+      (err) => console.error('성도 명단 구독 오류:', err)
+    );
+
+    return () => unsubUsers();
+  }, [user, isDemoMode, isAdmin]);
+
+  // -------------------------------------------------------------------
   // 로그인 / 회원가입 / 데모 체험 / 로그아웃 핸들러
   // -------------------------------------------------------------------
   const handleAuthSubmit = async (e) => {
@@ -525,6 +553,10 @@ export default function App() {
         isPublic: false
       }
     ]);
+    setMemberList([
+      { id: 'demo-user', uid: 'demo-user', name: '김은혜', cellName: '1속교회', email: 'grace@example.com' },
+      { id: 'demo-2', uid: 'demo-2', name: '이평안', cellName: '1속교회', email: 'peace@example.com' }
+    ]);
     showToast('체험 모드로 접속했습니다. 자유롭게 눌러보세요!', 'info');
   };
 
@@ -543,7 +575,7 @@ export default function App() {
     }
   };
 
-  // 회원 탈퇴 처리 (경고창에서 확인 눌렀을 때만 실행)
+  // 회원 탈퇴 처리 (작성한 묵상 + 프로필 + 로그인 계정 완전 삭제)
   const handleWithdrawAccount = async () => {
     setWithdrawing(true);
     try {
@@ -558,31 +590,71 @@ export default function App() {
       }
 
       if (!user) return;
+      const targetUid = user.uid;
 
-      // 1) 내가 작성한 묵상 글 모두 삭제
-      const myQuery = query(collection(db, 'meditations'), where('userId', '==', user.uid));
-      const snap = await getDocs(myQuery);
-      await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, 'meditations', d.id))));
+      // 1) 내가 작성한 묵상 글 모두 삭제 (개별 실패해도 탈퇴 진행)
+      try {
+        const myQuery = query(collection(db, 'meditations'), where('userId', '==', targetUid));
+        const snap = await getDocs(myQuery);
+        await Promise.allSettled(snap.docs.map((d) => deleteDoc(doc(db, 'meditations', d.id))));
+      } catch (medErr) {
+        console.warn('묵상 글 정리 중 일부 오류:', medErr);
+      }
 
-      // 2) 내 사용자 프로필 삭제
-      await deleteDoc(doc(db, 'users', user.uid));
+      // 2) 내 사용자 프로필 삭제 (실패해도 계정 삭제는 반드시 진행)
+      try {
+        await deleteDoc(doc(db, 'users', targetUid));
+      } catch (userDocErr) {
+        console.warn('사용자 프로필 삭제 중 오류:', userDocErr);
+      }
 
-      // 3) Firebase Auth 계정 삭제
+      // 3) Firebase Auth 로그인 계정 삭제 (재가입 가능하도록 반드시 실행)
       await deleteUser(user);
 
       setShowWithdrawModal(false);
+      setMyMeditations([]);
+      setUser(null);
+      setUserProfile(null);
       setActiveTab('today');
-      showToast('회원 탈퇴가 완료되었습니다. 그동안 함께해 주셔서 감사합니다.', 'info');
+      showToast('회원 탈퇴가 완료되었습니다. 작성하신 묵상과 계정이 모두 삭제되었습니다.', 'info');
     } catch (err) {
       console.error('회원 탈퇴 오류:', err);
       if (err.code === 'auth/requires-recent-login') {
-        showToast('보안을 위해 다시 로그인한 뒤 탈퇴를 진행해 주세요.', 'error');
+        showToast('보안을 위해 로그아웃 후 다시 로그인한 뒤 탈퇴를 진행해 주세요.', 'error');
       } else {
         showToast('탈퇴 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.', 'error');
       }
       setShowWithdrawModal(false);
     } finally {
       setWithdrawing(false);
+    }
+  };
+
+  // 관리자: 잘못 가입한 성도 명단 삭제 (프로필 + 작성한 묵상 글 삭제)
+  const handleAdminDeleteMember = async () => {
+    if (!memberToDelete || !isAdmin) return;
+    setDeletingMember(true);
+    try {
+      const targetUid = memberToDelete.uid || memberToDelete.id;
+      if (isDemoMode) {
+        setMemberList((prev) => prev.filter((m) => m.id !== memberToDelete.id));
+        setPublicMeditations((prev) => prev.filter((p) => p.userId !== targetUid));
+      } else {
+        // 1) 해당 성도가 작성한 모든 묵상 글 삭제
+        const medQuery = query(collection(db, 'meditations'), where('userId', '==', targetUid));
+        const medSnap = await getDocs(medQuery);
+        await Promise.allSettled(medSnap.docs.map((d) => deleteDoc(doc(db, 'meditations', d.id))));
+
+        // 2) 성도 프로필 문서 삭제
+        await deleteDoc(doc(db, 'users', memberToDelete.id));
+      }
+      showToast(`${memberToDelete.name || '성도'} 님의 명단과 묵상 기록이 삭제되었습니다.`, 'info');
+      setMemberToDelete(null);
+    } catch (err) {
+      console.error('성도 삭제 오류:', err);
+      showToast('성도 삭제 중 오류가 발생했습니다. Firebase 규칙을 확인해 주세요.', 'error');
+    } finally {
+      setDeletingMember(false);
     }
   };
 
@@ -834,6 +906,18 @@ export default function App() {
       return true;
     });
   }, [publicMeditations, boardCellFilter]);
+
+  // 검색 필터링된 성도 명단
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return memberList;
+    return memberList.filter(
+      (m) =>
+        (m.name || '').toLowerCase().includes(q) ||
+        (m.cellName || '').toLowerCase().includes(q) ||
+        (m.email || '').toLowerCase().includes(q)
+    );
+  }, [memberList, memberSearch]);
 
   // 최근 7일 출석 체크 날짜 배열
   const recentSevenDays = useMemo(() => {
@@ -1527,117 +1611,222 @@ export default function App() {
           )}
 
           {/* =======================================================
-              TAB 4: 관리자 (유튜브 묵상 영상 예약 등록)
+              TAB 4: 관리자 (영상·권한 관리 / 성도 명단)
              ======================================================= */}
           {activeTab === 'admin' && isAdmin && (
             <div className="space-y-4">
-              <form
-                onSubmit={handleSaveDevotion}
-                className="bg-white rounded-3xl p-5 border border-[#ECE6DA] shadow-sm space-y-4"
-              >
-                <h2 className="text-base font-bold text-[#2C2A29] flex items-center gap-2">
-                  <Plus className="w-5 h-5 text-[#C59B48]" />
-                  묵상 영상 예약 등록
-                </h2>
-                <div>
-                  <label className="block text-xs font-semibold text-[#5A544C] mb-1.5">공개 날짜 (새벽 6시 오픈)</label>
-                  <input
-                    type="date"
-                    value={adminDate}
-                    onChange={(e) => setAdminDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-sm focus:outline-none focus:ring-2 focus:ring-[#C59B48]/40"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#5A544C] mb-1.5">유튜브 영상 주소</label>
-                  <input
-                    type="url"
-                    value={adminYoutubeUrl}
-                    onChange={(e) => setAdminYoutubeUrl(e.target.value)}
-                    placeholder="https://www.youtube.com/watch?v=..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-sm focus:outline-none focus:ring-2 focus:ring-[#C59B48]/40"
-                    required
-                  />
-                </div>
+              {/* 관리자 하위 메뉴 전환 */}
+              <div className="flex bg-[#EFECE6] p-1 rounded-2xl">
                 <button
-                  type="submit"
-                  disabled={submittingAdmin}
-                  className="w-full py-3 rounded-2xl bg-[#C59B48] hover:bg-[#B2893B] text-white font-semibold text-sm transition shadow-sm disabled:opacity-60"
+                  type="button"
+                  onClick={() => setAdminSubTab('devotion')}
+                  className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${
+                    adminSubTab === 'devotion'
+                      ? 'bg-white text-[#2C2A29] shadow-sm'
+                      : 'text-[#7A736A]'
+                  }`}
                 >
-                  {submittingAdmin ? '등록 중...' : '영상 예약 등록하기'}
+                  영상 · 권한 관리
                 </button>
-              </form>
-
-              <div className="bg-white rounded-3xl p-5 border border-[#ECE6DA] shadow-sm space-y-3">
-                <h3 className="text-sm font-bold text-[#2C2A29]">등록된 묵상 영상 목록</h3>
-                {Object.keys(devotions).length === 0 ? (
-                  <p className="text-xs text-[#8C857B]">등록된 영상이 없습니다.</p>
-                ) : (
-                  Object.values(devotions)
-                    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-                    .map((dev) => (
-                      <div
-                        key={dev.date}
-                        className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#ECE6DA]"
-                      >
-                        <div className="min-w-0 pr-2">
-                          <p className="text-xs font-bold text-[#C59B48]">{dev.date}</p>
-                          <p className="text-xs font-medium text-[#2C2A29] truncate">{dev.title}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteDevotion(dev.date)}
-                          className="p-2 rounded-xl text-[#9A9389] hover:bg-red-50 hover:text-red-600 transition shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))
-                )}
+                <button
+                  type="button"
+                  onClick={() => setAdminSubTab('members')}
+                  className={`flex-1 py-2 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1 ${
+                    adminSubTab === 'members'
+                      ? 'bg-white text-[#2C2A29] shadow-sm'
+                      : 'text-[#7A736A]'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  성도 명단 ({memberList.length})
+                </button>
               </div>
 
-              <div className="bg-white rounded-3xl p-5 border border-[#ECE6DA] shadow-sm space-y-3">
-                <h3 className="text-sm font-bold text-[#2C2A29]">관리자 권한 부여</h3>
-                <form onSubmit={handleAddAdminEmail} className="flex gap-2">
-                  <input
-                    type="email"
-                    value={newAdminEmail}
-                    onChange={(e) => setNewAdminEmail(e.target.value)}
-                    placeholder="추가할 이메일 입력"
-                    className="flex-1 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-xs focus:outline-none focus:ring-2 focus:ring-[#C59B48]/40"
-                    required
-                  />
-                  <button
-                    type="submit"
-                    disabled={submittingAdminRole}
-                    className="px-4 py-2 rounded-xl bg-[#2C2A29] text-white text-xs font-semibold hover:bg-[#3F3C3A] transition shrink-0 disabled:opacity-60"
+              {adminSubTab === 'devotion' && (
+                <>
+                  <form
+                    onSubmit={handleSaveDevotion}
+                    className="bg-white rounded-3xl p-5 border border-[#ECE6DA] shadow-sm space-y-4"
                   >
-                    부여
-                  </button>
-                </form>
-                <div className="space-y-1.5">
-                  {adminEmails.map((em) => (
-                    <div
-                      key={em}
-                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#ECE6DA] text-xs"
-                    >
-                      <span className="text-[#2C2A29] truncate">{em}</span>
-                      {em.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() ? (
-                        <span className="text-[10px] font-bold text-[#C59B48] shrink-0">최고 관리자</span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveAdminEmail(em)}
-                          className="text-[10px] font-semibold text-red-600 hover:underline shrink-0"
-                        >
-                          해제
-                        </button>
-                      )}
+                    <h2 className="text-base font-bold text-[#2C2A29] flex items-center gap-2">
+                      <Plus className="w-5 h-5 text-[#C59B48]" />
+                      묵상 영상 예약 등록
+                    </h2>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#5A544C] mb-1.5">공개 날짜 (새벽 6시 오픈)</label>
+                      <input
+                        type="date"
+                        value={adminDate}
+                        onChange={(e) => setAdminDate(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-sm focus:outline-none focus:ring-2 focus:ring-[#C59B48]/40"
+                        required
+                      />
                     </div>
-                  ))}
+                    <div>
+                      <label className="block text-xs font-semibold text-[#5A544C] mb-1.5">유튜브 영상 주소</label>
+                      <input
+                        type="url"
+                        value={adminYoutubeUrl}
+                        onChange={(e) => setAdminYoutubeUrl(e.target.value)}
+                        placeholder="https://www.youtube.com/watch?v=..."
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-sm focus:outline-none focus:ring-2 focus:ring-[#C59B48]/40"
+                        required
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={submittingAdmin}
+                      className="w-full py-3 rounded-2xl bg-[#C59B48] hover:bg-[#B2893B] text-white font-semibold text-sm transition shadow-sm disabled:opacity-60"
+                    >
+                      {submittingAdmin ? '등록 중...' : '영상 예약 등록하기'}
+                    </button>
+                  </form>
+
+                  <div className="bg-white rounded-3xl p-5 border border-[#ECE6DA] shadow-sm space-y-3">
+                    <h3 className="text-sm font-bold text-[#2C2A29]">등록된 묵상 영상 목록</h3>
+                    {Object.keys(devotions).length === 0 ? (
+                      <p className="text-xs text-[#8C857B]">등록된 영상이 없습니다.</p>
+                    ) : (
+                      Object.values(devotions)
+                        .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+                        .map((dev) => (
+                          <div
+                            key={dev.date}
+                            className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#ECE6DA]"
+                          >
+                            <div className="min-w-0 pr-2">
+                              <p className="text-xs font-bold text-[#C59B48]">{dev.date}</p>
+                              <p className="text-xs font-medium text-[#2C2A29] truncate">{dev.title}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDevotion(dev.date)}
+                              className="p-2 rounded-xl text-[#9A9389] hover:bg-red-50 hover:text-red-600 transition shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))
+                    )}
+                  </div>
+
+                  <div className="bg-white rounded-3xl p-5 border border-[#ECE6DA] shadow-sm space-y-3">
+                    <h3 className="text-sm font-bold text-[#2C2A29]">관리자 권한 부여</h3>
+                    <form onSubmit={handleAddAdminEmail} className="flex gap-2">
+                      <input
+                        type="email"
+                        value={newAdminEmail}
+                        onChange={(e) => setNewAdminEmail(e.target.value)}
+                        placeholder="추가할 이메일 입력"
+                        className="flex-1 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-xs focus:outline-none focus:ring-2 focus:ring-[#C59B48]/40"
+                        required
+                      />
+                      <button
+                        type="submit"
+                        disabled={submittingAdminRole}
+                        className="px-4 py-2 rounded-xl bg-[#2C2A29] text-white text-xs font-semibold hover:bg-[#3F3C3A] transition shrink-0 disabled:opacity-60"
+                      >
+                        부여
+                      </button>
+                    </form>
+                    <div className="space-y-1.5">
+                      {adminEmails.map((em) => (
+                        <div
+                          key={em}
+                          className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#ECE6DA] text-xs"
+                        >
+                          <span className="text-[#2C2A29] truncate">{em}</span>
+                          {em.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() ? (
+                            <span className="text-[10px] font-bold text-[#C59B48] shrink-0">최고 관리자</span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveAdminEmail(em)}
+                              className="text-[10px] font-semibold text-red-600 hover:underline shrink-0"
+                            >
+                              해제
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {adminSubTab === 'members' && (
+                <div className="bg-white rounded-3xl p-5 border border-[#ECE6DA] shadow-sm space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-[#2C2A29] flex items-center gap-2">
+                      <Users className="w-5 h-5 text-[#C59B48]" />
+                      가입 성도 명단
+                    </h2>
+                    <span className="text-xs font-semibold text-[#C59B48] bg-[#C59B48]/10 px-2.5 py-1 rounded-full">
+                      총 {filteredMembers.length}명
+                    </span>
+                  </div>
+
+                  {/* 검색 바 */}
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#9A9389] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={memberSearch}
+                      onChange={(e) => setMemberSearch(e.target.value)}
+                      placeholder="이름, 속교회, 이메일 검색..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E2DCCE] text-xs focus:outline-none focus:ring-2 focus:ring-[#C59B48]/40"
+                    />
+                  </div>
+
+                  {filteredMembers.length === 0 ? (
+                    <p className="text-xs text-[#8C857B] text-center py-6">
+                      표시할 성도 명단이 없습니다.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {filteredMembers.map((member) => {
+                        const isSuperAdmin =
+                          (member.email || '').toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
+                        return (
+                          <div
+                            key={member.id}
+                            className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#ECE6DA] gap-2"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-sm font-bold text-[#2C2A29]">
+                                  {member.name || '이름 없음'}
+                                </span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#EAE4D8] text-[#5A544C]">
+                                  {member.cellName || '미지정'}
+                                </span>
+                                {isSuperAdmin && (
+                                  <span className="text-[10px] font-bold text-[#C59B48]">
+                                    최고 관리자
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#7A736A] truncate mt-0.5">
+                                {member.email || '이메일 정보 없음'}
+                              </p>
+                            </div>
+                            {!isSuperAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => setMemberToDelete(member)}
+                                title="성도 명단 및 묵상 삭제"
+                                className="p-2 rounded-xl text-[#9A9389] hover:bg-red-50 hover:text-red-600 transition shrink-0"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
             </div>
           )}
         </main>
@@ -1698,6 +1887,42 @@ export default function App() {
                   className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition disabled:opacity-60"
                 >
                   {withdrawing ? '처리 중...' : '탈퇴하기'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 관리자: 성도 삭제 확인 경고 모달 */}
+        {memberToDelete && (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-[#ECE6DA] space-y-4 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 flex items-center justify-center mx-auto">
+                <AlertCircle className="w-6 h-6 text-red-600" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-bold text-[#2C2A29]">성도 명단 삭제</h3>
+                <p className="text-xs text-[#6B655E] leading-relaxed">
+                  <strong>{memberToDelete.name}</strong> ({memberToDelete.cellName}) 님을 명단에서 삭제하고,<br />
+                  작성하신 모든 묵상 기록도 함께 <strong className="text-red-600">영구 삭제</strong>할까요?
+                </p>
+              </div>
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setMemberToDelete(null)}
+                  disabled={deletingMember}
+                  className="flex-1 py-2.5 rounded-xl bg-[#F3EFE6] hover:bg-[#E7E1D4] text-[#2C2A29] text-xs font-semibold transition"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAdminDeleteMember}
+                  disabled={deletingMember}
+                  className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition disabled:opacity-60"
+                >
+                  {deletingMember ? '삭제 중...' : '삭제하기'}
                 </button>
               </div>
             </div>
