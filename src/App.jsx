@@ -1183,14 +1183,14 @@ export default function App() {
           <section className="space-y-4">
             <div className="bg-white rounded-2xl p-3 shadow-sm border border-[#EAE5DC] space-y-2.5">
               {/* 날짜 선택 메뉴 (기본값: 오늘) */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 overflow-hidden">
                 <Calendar className="w-5 h-5 text-[#C49A45] ml-1 shrink-0" />
                 <input
                   type="date"
                   value={communityDate}
                   max={todayStr}
                   onChange={(e) => setCommunityDate(e.target.value || todayStr)}
-                  className="flex-1 bg-[#FAF9F6] border border-[#E5DFD5] rounded-2xl px-4 py-2 text-sm font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                  className="flex-1 min-w-0 max-w-full box-border appearance-none bg-[#FAF9F6] border border-[#E5DFD5] rounded-2xl px-3.5 py-2 text-sm font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                 />
                 {communityDate !== todayStr && (
                   <button
@@ -1688,13 +1688,13 @@ export default function App() {
                 {/* 묵상 영상 등록 (날짜 + 유튜브 주소만) */}
                 <form
                   onSubmit={handleAddDevotion}
-                  className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5"
+                  className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5 overflow-hidden"
                 >
                   <h3 className="font-bold text-[16px] text-[#262320] flex items-center gap-1.5">
                     <Plus className="w-4 h-4 text-[#C49A45]" />
                     묵상 영상 등록
                   </h3>
-                  <div>
+                  <div className="min-w-0 overflow-hidden">
                     <label className="block text-xs font-semibold text-[#5C5349] mb-1">
                       공개 날짜 (오전 6시 자동 오픈)
                     </label>
@@ -1704,10 +1704,10 @@ export default function App() {
                       onChange={(e) =>
                         setNewDevotion({ ...newDevotion, date: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                      className="block w-full min-w-0 max-w-full box-border appearance-none px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0 overflow-hidden">
                     <label className="block text-xs font-semibold text-[#5C5349] mb-1">
                       유튜브 영상 주소
                     </label>
@@ -1721,7 +1721,7 @@ export default function App() {
                           videoUrl: e.target.value,
                         })
                       }
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                      className="block w-full min-w-0 max-w-full box-border px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                     />
                   </div>
                   <button
