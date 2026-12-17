@@ -46,12 +46,12 @@ import {
 
 // Firebase 초기화 (미리보기 환경변수 우선, 없으면 본인의 Firebase 프로젝트 설정 값 사용)
 const defaultFirebaseConfig = {
-  apiKey: "여기에_본인_apiKey",
-  authDomain: "여기에_본인_authDomain",
-  projectId: "여기에_본인_projectId",
-  storageBucket: "여기에_본인_storageBucket",
-  messagingSenderId: "여기에_본인_messagingSenderId",
-  appId: "여기에_본인_appId",
+  apiKey: "AIzaSyD9R9FSo6RYXLEFUw1X6Q-nyk1dZgstNNY",
+  authDomain: "contemplation-575f9.firebaseapp.com",
+  projectId: "contemplation-575f9",
+  storageBucket: "contemplation-575f9.firebasestorage.app",
+  messagingSenderId: "354213543051",
+  appId: "1:354213543051:web:ea263c507d3f2750f0e88e",
 };
 const firebaseConfig =
   typeof __firebase_config !== 'undefined' && __firebase_config
