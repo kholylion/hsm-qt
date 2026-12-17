@@ -291,15 +291,7 @@ export default function App() {
     loadFromStorage('nadolmuk_admins', [SUPER_ADMIN_EMAIL])
   );
   const [devotions, setDevotions] = useState(() =>
-    loadFromStorage('nadolmuk_devotions', [
-      {
-        id: 'dev-1',
-        date: todayStr,
-        title: '대림절 묵상 16 "품에 안기신 주의 구원을 바라봄"',
-        scripture: '눅 2:25-35',
-        videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
-      },
-    ])
+    loadFromStorage('nadolmuk_devotions', [])
   );
   const [meditations, setMeditations] = useState(() =>
     loadFromStorage('nadolmuk_meditations', [
