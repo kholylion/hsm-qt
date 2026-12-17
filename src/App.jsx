@@ -284,7 +284,14 @@ export default function App() {
   const [authError, setAuthError] = useState('');
 
   // 로그인/회원가입 상태 (앱 내부 성도 계정)
-  const [currentUser, setCurrentUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nadolmuk_current_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [authMode, setAuthMode] = useState('login');
   const [authForm, setAuthForm] = useState({
     name: '',
@@ -387,6 +394,19 @@ export default function App() {
       unsubMeditations();
     };
   }, [firebaseUser]);
+
+  // currentUser 변경 시 localStorage에 자동 저장하여 새로고침/재접속 시에도 로그인 유지
+  useEffect(() => {
+    try {
+      if (currentUser) {
+        localStorage.setItem('nadolmuk_current_user', JSON.stringify(currentUser));
+      } else {
+        localStorage.removeItem('nadolmuk_current_user');
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [currentUser]);
 
   // 현재 로그인한 회원 정보가 DB에서 변경되면 자동 반영
   useEffect(() => {
@@ -841,7 +861,7 @@ export default function App() {
         showToast('회원가입이 완료되었습니다.');
       } catch (err) {
         console.error(err);
-        showToast('회원가입 중 오류가 발생했습니다.');
+        showToast(`회원가입 오류: ${err?.code || err?.message || '알 수 없는 오류'}`);
       }
     } else {
       const found = members.find((m) => m.email === emailTrimmed);
