@@ -297,6 +297,7 @@ export default function App() {
     name: '',
     email: '',
     password: '',
+    passwordConfirm: '',
     cellGroup: 'cell-1',
   });
 
@@ -845,6 +846,14 @@ export default function App() {
         showToast('이름과 이메일을 모두 입력해 주세요.');
         return;
       }
+      if (!authForm.password) {
+        showToast('비밀번호를 입력해 주세요.');
+        return;
+      }
+      if (authForm.password !== authForm.passwordConfirm) {
+        showToast('비밀번호가 일치하지 않습니다. 다시 옳게 입력해 주세요.');
+        return;
+      }
       const exists = members.find((m) => m.email === emailTrimmed);
       if (exists) {
         showToast('이미 가입된 이메일입니다.');
@@ -1236,7 +1245,9 @@ export default function App() {
           <form onSubmit={handleAuthSubmit} className="space-y-4">
             {authMode === 'signup' && (
               <div>
-                <label className="block text-sm font-medium mb-1">이름</label>
+                <label className="block text-sm font-medium mb-1">
+                  이름(실명)
+                </label>
                 <input
                   type="text"
                   value={authForm.name}
@@ -1274,6 +1285,32 @@ export default function App() {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#DED8CE] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
               />
             </div>
+
+            {authMode === 'signup' && (
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  비밀번호 확인
+                </label>
+                <input
+                  type="password"
+                  value={authForm.passwordConfirm}
+                  onChange={(e) =>
+                    setAuthForm({
+                      ...authForm,
+                      passwordConfirm: e.target.value,
+                    })
+                  }
+                  placeholder="비밀번호를 한 번 더 입력해 주세요"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DED8CE] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                />
+                {authForm.passwordConfirm &&
+                  authForm.password !== authForm.passwordConfirm && (
+                    <p className="mt-1.5 text-xs font-medium text-red-600">
+                      비밀번호가 일치하지 않습니다. 다시 옳게 입력해 주세요.
+                    </p>
+                  )}
+              </div>
+            )}
 
             {authMode === 'signup' && (
               <div>
