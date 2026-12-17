@@ -1,4 +1,20 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  signInAnonymously,
+  signInWithCustomToken,
+  onAuthStateChanged,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+} from 'firebase/firestore';
 import {
   BookOpen,
   Users,
@@ -27,6 +43,16 @@ import {
   CheckCircle2,
   UserCog,
 } from 'lucide-react';
+
+// Firebase 초기화 (환경 변수 __firebase_config 및 __app_id 사용)
+const firebaseConfig =
+  typeof __firebase_config !== 'undefined' && __firebase_config
+    ? JSON.parse(__firebase_config)
+    : {};
+const firebaseApp = initializeApp(firebaseConfig);
+const auth = getAuth(firebaseApp);
+const db = getFirestore(firebaseApp);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
 
 /**
  * 한소망교회 심볼 인라인 SVG 로고 컴포넌트
@@ -196,16 +222,6 @@ const fetchYoutubeTitle = async (url) => {
   }
 };
 
-// localStorage 안전 로더
-const loadFromStorage = (key, fallback) => {
-  try {
-    const saved = localStorage.getItem(key);
-    return saved ? JSON.parse(saved) : fallback;
-  } catch {
-    return fallback;
-  }
-};
-
 // 공감 버튼 설정 (아멘, 은혜, 감사, 찬양)
 const REACTION_BUTTONS = [
   {
@@ -247,31 +263,11 @@ const renderIcon = (IconOrElement, className) => {
 export default function App() {
   const todayStr = getTodayStr();
 
-  const initialMembers = [
-    {
-      uid: 'user-admin',
-      name: '공요셉',
-      email: SUPER_ADMIN_EMAIL,
-      cellGroup: 'pastor',
-    },
-    {
-      uid: 'user-1',
-      name: '노항현',
-      email: 'grace@example.com',
-      cellGroup: 'cell-10',
-    },
-    {
-      uid: 'user-2',
-      name: '박소망',
-      email: 'hope@example.com',
-      cellGroup: 'youth',
-    },
-  ];
+  // Firebase Auth 사용자 상태
+  const [firebaseUser, setFirebaseUser] = useState(null);
 
-  // 로그인/회원가입 상태
-  const [currentUser, setCurrentUser] = useState(() =>
-    loadFromStorage('nadolmuk_currentUser', initialMembers[0])
-  );
+  // 로그인/회원가입 상태 (앱 내부 성도 계정)
+  const [currentUser, setCurrentUser] = useState(null);
   const [authMode, setAuthMode] = useState('login');
   const [authForm, setAuthForm] = useState({
     name: '',
@@ -284,60 +280,103 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('today');
   const [adminSubTab, setAdminSubTab] = useState('videos'); // 'videos' | 'members' | 'admins'
 
-  // 데이터 상태 (localStorage 연동)
-  const [members, setMembers] = useState(() =>
-    loadFromStorage('nadolmuk_members', initialMembers)
-  );
-  const [adminEmails, setAdminEmails] = useState(() =>
-    loadFromStorage('nadolmuk_admins', [SUPER_ADMIN_EMAIL])
-  );
-  const [devotions, setDevotions] = useState(() =>
-    loadFromStorage('nadolmuk_devotions', [])
-  );
-  const [meditations, setMeditations] = useState(() =>
-    loadFromStorage('nadolmuk_meditations', [
-      {
-        id: 'med-1',
-        userId: 'user-admin',
-        authorName: '공요셉',
-        cellGroup: 'pastor',
-        date: todayStr,
-        content:
-          '주님, 저에게 영적 인내력을 주옵소서.\n시므온이 그러하였던 것처럼 때를 얻든지 못 얻든지 날마다 끈질기게 예수님의 사랑과 은혜를 세상에 선포하는 사람이 되게 하소서.',
-        isPublic: true,
-        reactions: { amen: 3, grace: 2, thanks: 2, praise: 2 },
-        reactedBy: { amen: [], grace: [], thanks: [], praise: [] },
-      },
-      {
-        id: 'med-2',
-        userId: 'user-1',
-        authorName: '노항현',
-        cellGroup: 'cell-10',
-        date: todayStr,
-        content: '오늘 말씀을 통해 하루의 시작을 감사함으로 엽니다.',
-        isPublic: true,
-        reactions: { amen: 1, grace: 0, thanks: 1, praise: 0 },
-        reactedBy: { amen: [], grace: [], thanks: [], praise: [] },
-      },
-    ])
-  );
+  // 데이터 상태 (Firestore 실시간 연동)
+  const [members, setMembers] = useState([]);
+  const [adminEmails, setAdminEmails] = useState([SUPER_ADMIN_EMAIL]);
+  const [devotions, setDevotions] = useState([]);
+  const [meditations, setMeditations] = useState([]);
 
-  // 변경 시 localStorage 자동 저장
+  // 1) Firebase 인증 초기화 및 상태 감지
   useEffect(() => {
-    localStorage.setItem('nadolmuk_currentUser', JSON.stringify(currentUser));
-  }, [currentUser]);
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error('Auth error:', err);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      setFirebaseUser(u);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // 2) Firestore 공용 데이터 실시간 구독 (모든 기기 동일 데이터 동기화)
   useEffect(() => {
-    localStorage.setItem('nadolmuk_members', JSON.stringify(members));
-  }, [members]);
+    if (!firebaseUser) return;
+
+    const membersRef = collection(db, 'artifacts', appId, 'public', 'data', 'members');
+    const adminsRef = collection(db, 'artifacts', appId, 'public', 'data', 'admins');
+    const devotionsRef = collection(db, 'artifacts', appId, 'public', 'data', 'devotions');
+    const meditationsRef = collection(db, 'artifacts', appId, 'public', 'data', 'meditations');
+
+    const unsubMembers = onSnapshot(
+      membersRef,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ ...d.data(), uid: d.id }));
+        setMembers(list);
+      },
+      (err) => console.error('members snapshot error:', err)
+    );
+
+    const unsubAdmins = onSnapshot(
+      adminsRef,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data().email).filter(Boolean);
+        if (!list.includes(SUPER_ADMIN_EMAIL)) {
+          list.unshift(SUPER_ADMIN_EMAIL);
+        }
+        setAdminEmails(Array.from(new Set(list)));
+      },
+      (err) => console.error('admins snapshot error:', err)
+    );
+
+    const unsubDevotions = onSnapshot(
+      devotionsRef,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+        setDevotions(list);
+      },
+      (err) => console.error('devotions snapshot error:', err)
+    );
+
+    const unsubMeditations = onSnapshot(
+      meditationsRef,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ ...d.data(), id: d.id }))
+          .sort((a, b) => (a.date < b.date ? 1 : -1));
+        setMeditations(list);
+      },
+      (err) => console.error('meditations snapshot error:', err)
+    );
+
+    return () => {
+      unsubMembers();
+      unsubAdmins();
+      unsubDevotions();
+      unsubMeditations();
+    };
+  }, [firebaseUser]);
+
+  // 현재 로그인한 회원 정보가 DB에서 변경되면 자동 반영
   useEffect(() => {
-    localStorage.setItem('nadolmuk_admins', JSON.stringify(adminEmails));
-  }, [adminEmails]);
-  useEffect(() => {
-    localStorage.setItem('nadolmuk_devotions', JSON.stringify(devotions));
-  }, [devotions]);
-  useEffect(() => {
-    localStorage.setItem('nadolmuk_meditations', JSON.stringify(meditations));
-  }, [meditations]);
+    if (!currentUser) return;
+    const latest = members.find((m) => m.uid === currentUser.uid);
+    if (
+      latest &&
+      (latest.name !== currentUser.name ||
+        latest.email !== currentUser.email ||
+        latest.cellGroup !== currentUser.cellGroup)
+    ) {
+      setCurrentUser(latest);
+    }
+  }, [members, currentUser]);
 
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [memberSearch, setMemberSearch] = useState('');
@@ -570,17 +609,18 @@ export default function App() {
   }, [adminEmails, members]);
 
   // 묵상 글 등록 (하루에 1개만 작성 가능)
-  const handlePostMeditation = (e) => {
+  const handlePostMeditation = async (e) => {
     e.preventDefault();
-    if (!meditationInput.trim() || !currentUser) return;
+    if (!meditationInput.trim() || !currentUser || !firebaseUser) return;
 
     if (todayMyMeditation) {
       showToast('하루에 하나의 묵상만 작성할 수 있습니다.');
       return;
     }
 
+    const newId = `med-${Date.now()}`;
     const newItem = {
-      id: `med-${Date.now()}`,
+      id: newId,
       userId: currentUser.uid,
       authorName: currentUser.name,
       cellGroup: currentUser.cellGroup,
@@ -591,9 +631,17 @@ export default function App() {
       reactedBy: { amen: [], grace: [], thanks: [], praise: [] },
     };
 
-    setMeditations((prev) => [newItem, ...prev]);
-    setMeditationInput('');
-    showToast(`${selectedDate} 묵상이 저장되었습니다.`);
+    try {
+      await setDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'meditations', newId),
+        newItem
+      );
+      setMeditationInput('');
+      showToast(`${selectedDate} 묵상이 저장되었습니다.`);
+    } catch (err) {
+      console.error(err);
+      showToast('묵상 저장 중 오류가 발생했습니다.');
+    }
   };
 
   // 묵상 수정
@@ -608,67 +656,87 @@ export default function App() {
     setEditingContent('');
   };
 
-  const saveEditMeditation = (id) => {
+  const saveEditMeditation = async (id) => {
     if (!editingContent.trim()) {
       showToast('묵상 내용을 입력해 주세요.');
       return;
     }
-    setMeditations((prev) =>
-      prev.map((m) =>
-        m.id === id
-          ? { ...m, content: editingContent.trim(), isPublic: editingPublic }
-          : m
-      )
-    );
-    setEditingId(null);
-    setEditingContent('');
-    showToast('묵상이 수정되었습니다.');
+    if (!firebaseUser) return;
+    try {
+      await updateDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'meditations', id),
+        {
+          content: editingContent.trim(),
+          isPublic: editingPublic,
+        }
+      );
+      setEditingId(null);
+      setEditingContent('');
+      showToast('묵상이 수정되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast('수정 중 오류가 발생했습니다.');
+    }
   };
 
   // 묵상 삭제 확인 처리
-  const handleConfirmDeleteMeditation = () => {
-    if (!meditationToDelete) return;
-    setMeditations((prev) =>
-      prev.filter((m) => m.id !== meditationToDelete.id)
-    );
-    setMeditationToDelete(null);
-    showToast('묵상이 삭제되었습니다.');
+  const handleConfirmDeleteMeditation = async () => {
+    if (!meditationToDelete || !firebaseUser) return;
+    try {
+      await deleteDoc(
+        doc(
+          db,
+          'artifacts',
+          appId,
+          'public',
+          'data',
+          'meditations',
+          meditationToDelete.id
+        )
+      );
+      setMeditationToDelete(null);
+      showToast('묵상이 삭제되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast('삭제 중 오류가 발생했습니다.');
+    }
   };
 
   // 공감 버튼 (한 묵상당 각 공감 버튼 1인 1회 토글: 누르면 추가, 다시 누르면 취소)
-  const handleReaction = (id, key) => {
-    if (!currentUser) return;
+  const handleReaction = async (id, key) => {
+    if (!currentUser || !firebaseUser) return;
     const uid = currentUser.uid;
+    const target = meditations.find((m) => m.id === id);
+    if (!target) return;
 
-    setMeditations((prev) =>
-      prev.map((m) => {
-        if (m.id !== id) return m;
-        const currentReactions = m.reactions || {
-          amen: 0,
-          grace: 0,
-          thanks: 0,
-          praise: 0,
-        };
-        const currentReactedBy = m.reactedBy || {
-          amen: [],
-          grace: [],
-          thanks: [],
-          praise: [],
-        };
-        const usersForKey = Array.isArray(currentReactedBy[key])
-          ? currentReactedBy[key]
-          : [];
+    const currentReactions = target.reactions || {
+      amen: 0,
+      grace: 0,
+      thanks: 0,
+      praise: 0,
+    };
+    const currentReactedBy = target.reactedBy || {
+      amen: [],
+      grace: [],
+      thanks: [],
+      praise: [],
+    };
+    const usersForKey = Array.isArray(currentReactedBy[key])
+      ? currentReactedBy[key]
+      : [];
 
-        const hasReacted = usersForKey.includes(uid);
-        const nextUsers = hasReacted
-          ? usersForKey.filter((u) => u !== uid)
-          : [...usersForKey, uid];
-        const nextCount = hasReacted
-          ? Math.max(0, (currentReactions[key] || 0) - 1)
-          : (currentReactions[key] || 0) + 1;
+    const hasReacted = usersForKey.includes(uid);
+    const nextUsers = hasReacted
+      ? usersForKey.filter((u) => u !== uid)
+      : [...usersForKey, uid];
+    const nextCount = hasReacted
+      ? Math.max(0, (currentReactions[key] || 0) - 1)
+      : (currentReactions[key] || 0) + 1;
 
-        return {
-          ...m,
+    try {
+      await updateDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'meditations', id),
+        {
           reactions: {
             ...currentReactions,
             [key]: nextCount,
@@ -677,9 +745,11 @@ export default function App() {
             ...currentReactedBy,
             [key]: nextUsers,
           },
-        };
-      })
-    );
+        }
+      );
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   // 달력 날짜 배열 계산
@@ -708,30 +778,45 @@ export default function App() {
   }, [calendarMonth, completedDateSet, todayStr]);
 
   // 회원 가입/로그인
-  const handleAuthSubmit = (e) => {
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
+    if (!firebaseUser) {
+      showToast('서버에 연결 중입니다. 잠시 후 다시 시도해 주세요.');
+      return;
+    }
+
+    const emailTrimmed = authForm.email.trim();
     if (authMode === 'signup') {
-      if (!authForm.name.trim() || !authForm.email.trim()) {
+      if (!authForm.name.trim() || !emailTrimmed) {
         showToast('이름과 이메일을 모두 입력해 주세요.');
         return;
       }
-      const exists = members.find((m) => m.email === authForm.email.trim());
+      const exists = members.find((m) => m.email === emailTrimmed);
       if (exists) {
         showToast('이미 가입된 이메일입니다.');
         return;
       }
+      const newUid = `user-${Date.now()}`;
       const newUser = {
-        uid: `user-${Date.now()}`,
+        uid: newUid,
         name: authForm.name.trim(),
-        email: authForm.email.trim(),
+        email: emailTrimmed,
         cellGroup: authForm.cellGroup,
       };
-      setMembers((prev) => [...prev, newUser]);
-      setCurrentUser(newUser);
-      setActiveTab('today');
-      showToast('회원가입이 완료되었습니다.');
+      try {
+        await setDoc(
+          doc(db, 'artifacts', appId, 'public', 'data', 'members', newUid),
+          newUser
+        );
+        setCurrentUser(newUser);
+        setActiveTab('today');
+        showToast('회원가입이 완료되었습니다.');
+      } catch (err) {
+        console.error(err);
+        showToast('회원가입 중 오류가 발생했습니다.');
+      }
     } else {
-      const found = members.find((m) => m.email === authForm.email.trim());
+      const found = members.find((m) => m.email === emailTrimmed);
       if (!found) {
         showToast('등록되지 않은 이메일입니다. 회원가입을 진행해 주세요.');
         return;
@@ -743,17 +828,90 @@ export default function App() {
   };
 
   // 회원 탈퇴 확인 처리
-  const handleConfirmWithdraw = () => {
-    if (!currentUser) return;
+  const handleConfirmWithdraw = async () => {
+    if (!currentUser || !firebaseUser) return;
     const uid = currentUser.uid;
     const email = currentUser.email;
 
-    setMeditations((prev) => prev.filter((m) => m.userId !== uid));
-    setMembers((prev) => prev.filter((m) => m.uid !== uid));
-    setAdminEmails((prev) => prev.filter((e) => e !== email));
-    setCurrentUser(null);
-    setShowWithdrawModal(false);
-    showToast('회원 탈퇴와 기존 묵상 삭제가 완료되었습니다.');
+    try {
+      const myMeds = meditations.filter((m) => m.userId === uid);
+      await Promise.all(
+        myMeds.map((m) =>
+          deleteDoc(
+            doc(db, 'artifacts', appId, 'public', 'data', 'meditations', m.id)
+          )
+        )
+      );
+      await deleteDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'members', uid)
+      );
+      if (email !== SUPER_ADMIN_EMAIL && adminEmails.includes(email)) {
+        await deleteDoc(
+          doc(
+            db,
+            'artifacts',
+            appId,
+            'public',
+            'data',
+            'admins',
+            encodeURIComponent(email)
+          )
+        );
+      }
+      setCurrentUser(null);
+      setShowWithdrawModal(false);
+      showToast('회원 탈퇴와 기존 묵상 삭제가 완료되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast('탈퇴 처리 중 오류가 발생했습니다.');
+    }
+  };
+
+  // 관리자: 성도 삭제 확인 처리
+  const handleConfirmDeleteMember = async () => {
+    if (!memberToDelete || !firebaseUser) return;
+    try {
+      const userMeds = meditations.filter((m) => m.userId === memberToDelete.uid);
+      await Promise.all(
+        userMeds.map((m) =>
+          deleteDoc(
+            doc(db, 'artifacts', appId, 'public', 'data', 'meditations', m.id)
+          )
+        )
+      );
+      await deleteDoc(
+        doc(
+          db,
+          'artifacts',
+          appId,
+          'public',
+          'data',
+          'members',
+          memberToDelete.uid
+        )
+      );
+      if (
+        memberToDelete.email !== SUPER_ADMIN_EMAIL &&
+        adminEmails.includes(memberToDelete.email)
+      ) {
+        await deleteDoc(
+          doc(
+            db,
+            'artifacts',
+            appId,
+            'public',
+            'data',
+            'admins',
+            encodeURIComponent(memberToDelete.email)
+          )
+        );
+      }
+      showToast(`${memberToDelete.name}님의 정보가 삭제되었습니다.`);
+      setMemberToDelete(null);
+    } catch (err) {
+      console.error(err);
+      showToast('성도 삭제 중 오류가 발생했습니다.');
+    }
   };
 
   // 내 정보 관리 모달 열기
@@ -768,9 +926,9 @@ export default function App() {
   };
 
   // 내 정보 저장
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
-    if (!currentUser) return;
+    if (!currentUser || !firebaseUser) return;
 
     const trimmedName = profileForm.name.trim();
     const trimmedEmail = profileForm.email.trim();
@@ -781,7 +939,6 @@ export default function App() {
       return;
     }
 
-    // 다른 회원이 이미 사용 중인 이메일인지 확인
     const emailTaken = members.some(
       (m) => m.uid !== currentUser.uid && m.email === trimmedEmail
     );
@@ -798,54 +955,118 @@ export default function App() {
       cellGroup: nextCellGroup,
     };
 
-    setCurrentUser(updatedUser);
-    setMembers((prev) =>
-      prev.map((m) => (m.uid === currentUser.uid ? updatedUser : m))
-    );
-    setMeditations((prev) =>
-      prev.map((m) =>
-        m.userId === currentUser.uid
-          ? { ...m, authorName: trimmedName, cellGroup: nextCellGroup }
-          : m
-      )
-    );
-    if (oldEmail !== trimmedEmail) {
-      setAdminEmails((prev) =>
-        prev.map((email) => (email === oldEmail ? trimmedEmail : email))
+    try {
+      await setDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'members', currentUser.uid),
+        updatedUser
       );
+      const myMeds = meditations.filter((m) => m.userId === currentUser.uid);
+      await Promise.all(
+        myMeds.map((m) =>
+          updateDoc(
+            doc(db, 'artifacts', appId, 'public', 'data', 'meditations', m.id),
+            {
+              authorName: trimmedName,
+              cellGroup: nextCellGroup,
+            }
+          )
+        )
+      );
+      if (oldEmail !== trimmedEmail && adminEmails.includes(oldEmail)) {
+        await deleteDoc(
+          doc(
+            db,
+            'artifacts',
+            appId,
+            'public',
+            'data',
+            'admins',
+            encodeURIComponent(oldEmail)
+          )
+        );
+        await setDoc(
+          doc(
+            db,
+            'artifacts',
+            appId,
+            'public',
+            'data',
+            'admins',
+            encodeURIComponent(trimmedEmail)
+          ),
+          { email: trimmedEmail }
+        );
+      }
+      setCurrentUser(updatedUser);
+      setShowProfileModal(false);
+      showToast('내 정보가 수정되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast('정보 수정 중 오류가 발생했습니다.');
     }
-
-    setShowProfileModal(false);
-    showToast('내 정보가 수정되었습니다.');
   };
 
   // 관리자: 새 관리자 권한 부여
-  const handleAddAdmin = (e) => {
+  const handleAddAdmin = async (e) => {
     e.preventDefault();
+    if (!firebaseUser) return;
     const trimmed = newAdminEmail.trim();
     if (!trimmed) return;
     if (adminEmails.includes(trimmed)) {
       showToast('이미 관리자로 등록된 이메일입니다.');
       return;
     }
-    setAdminEmails((prev) => [...prev, trimmed]);
-    setNewAdminEmail('');
-    showToast('관리자 권한이 부여되었습니다.');
+    try {
+      await setDoc(
+        doc(
+          db,
+          'artifacts',
+          appId,
+          'public',
+          'data',
+          'admins',
+          encodeURIComponent(trimmed)
+        ),
+        { email: trimmed }
+      );
+      setNewAdminEmail('');
+      showToast('관리자 권한이 부여되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast('관리자 추가 중 오류가 발생했습니다.');
+    }
   };
 
   // 관리자: 권한 해제
-  const handleRemoveAdmin = (email) => {
+  const handleRemoveAdmin = async (email) => {
+    if (!firebaseUser) return;
     if (email === SUPER_ADMIN_EMAIL) {
       showToast('최고 관리자는 해제할 수 없습니다.');
       return;
     }
-    setAdminEmails((prev) => prev.filter((e) => e !== email));
-    showToast('관리자 권한이 해제되었습니다.');
+    try {
+      await deleteDoc(
+        doc(
+          db,
+          'artifacts',
+          appId,
+          'public',
+          'data',
+          'admins',
+          encodeURIComponent(email)
+        )
+      );
+      showToast('관리자 권한이 해제되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast('권한 해제 중 오류가 발생했습니다.');
+    }
   };
 
   // 관리자: 영상 등록 (날짜 + 유튜브 URL만 입력하면 본래 제목 자동 추출)
   const handleAddDevotion = async (e) => {
     e.preventDefault();
+    if (!firebaseUser) return;
     if (!newDevotion.date || !newDevotion.videoUrl.trim()) {
       showToast('공개 날짜와 유튜브 영상 주소를 입력해 주세요.');
       return;
@@ -861,38 +1082,56 @@ export default function App() {
     const autoTitle = await fetchYoutubeTitle(watchUrl);
     setIsRegisteringVideo(false);
 
-    setDevotions((prev) => {
-      const filtered = prev.filter((d) => d.date !== newDevotion.date);
-      return [
+    try {
+      // 날짜를 문서 ID로 사용하여 같은 날짜 영상은 자동으로 덮어쓰기
+      await setDoc(
+        doc(
+          db,
+          'artifacts',
+          appId,
+          'public',
+          'data',
+          'devotions',
+          newDevotion.date
+        ),
         {
-          id: `dev-${Date.now()}`,
+          id: newDevotion.date,
           date: newDevotion.date,
           title: autoTitle || `${newDevotion.date} 묵상 말씀`,
           videoUrl: watchUrl,
-        },
-        ...filtered,
-      ];
-    });
-    // 등록한 날짜가 이미 오픈 시각(새벽 6시)을 지났을 때만 메인 화면을 해당 날짜로 이동
-    // 등록한 날짜가 이미 오픈 시각(새벽 6시)을 지났을 때만 안내 문구 구분 (화면은 관리자 탭에 유지)
-    if (newDevotion.date <= todayStr && isDevotionOpened(newDevotion.date)) {
-      setSelectedDate(newDevotion.date);
-      showToast(`${newDevotion.date} 묵상 영상이 목록에 추가되었습니다.`);
-    } else {
-      showToast(
-        `${newDevotion.date} 오전 6시에 공개되도록 목록에 추가되었습니다.`
+        }
       );
+
+      if (newDevotion.date <= todayStr && isDevotionOpened(newDevotion.date)) {
+        setSelectedDate(newDevotion.date);
+        showToast(`${newDevotion.date} 묵상 영상이 목록에 추가되었습니다.`);
+      } else {
+        showToast(
+          `${newDevotion.date} 오전 6시에 공개되도록 목록에 추가되었습니다.`
+        );
+      }
+      setNewDevotion({
+        date: todayStr,
+        videoUrl: '',
+      });
+    } catch (err) {
+      console.error(err);
+      showToast('영상 등록 중 오류가 발생했습니다.');
     }
-    setNewDevotion({
-      date: todayStr,
-      videoUrl: '',
-    });
   };
 
   // 관리자: 영상 삭제
-  const handleDeleteDevotion = (id) => {
-    setDevotions((prev) => prev.filter((d) => d.id !== id));
-    showToast('묵상 영상이 삭제되었습니다.');
+  const handleDeleteDevotion = async (id) => {
+    if (!firebaseUser) return;
+    try {
+      await deleteDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'devotions', id)
+      );
+      showToast('묵상 영상이 삭제되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast('영상 삭제 중 오류가 발생했습니다.');
+    }
   };
 
   // 로그인 화면
