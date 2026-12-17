@@ -25,6 +25,7 @@ import {
   Lock,
   Award,
   CheckCircle2,
+  UserCog,
 } from 'lucide-react';
 
 /**
@@ -367,6 +368,12 @@ export default function App() {
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState(null);
   const [meditationToDelete, setMeditationToDelete] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    name: '',
+    email: '',
+    cellGroup: 'cell-1',
+  });
   const [toast, setToast] = useState('');
   const [currentTime, setCurrentTime] = useState(() => Date.now());
 
@@ -749,16 +756,67 @@ export default function App() {
     showToast('회원 탈퇴와 기존 묵상 삭제가 완료되었습니다.');
   };
 
-  // 관리자: 성도 삭제
-  const handleConfirmDeleteMember = () => {
-    if (!memberToDelete) return;
-    setMeditations((prev) =>
-      prev.filter((m) => m.userId !== memberToDelete.uid)
+  // 내 정보 관리 모달 열기
+  const openProfileModal = () => {
+    if (!currentUser) return;
+    setProfileForm({
+      name: currentUser.name || '',
+      email: currentUser.email || '',
+      cellGroup: currentUser.cellGroup || 'cell-1',
+    });
+    setShowProfileModal(true);
+  };
+
+  // 내 정보 저장
+  const handleSaveProfile = (e) => {
+    e.preventDefault();
+    if (!currentUser) return;
+
+    const trimmedName = profileForm.name.trim();
+    const trimmedEmail = profileForm.email.trim();
+    const nextCellGroup = profileForm.cellGroup;
+
+    if (!trimmedName || !trimmedEmail) {
+      showToast('이름과 이메일을 모두 입력해 주세요.');
+      return;
+    }
+
+    // 다른 회원이 이미 사용 중인 이메일인지 확인
+    const emailTaken = members.some(
+      (m) => m.uid !== currentUser.uid && m.email === trimmedEmail
     );
-    setMembers((prev) => prev.filter((m) => m.uid !== memberToDelete.uid));
-    setAdminEmails((prev) => prev.filter((e) => e !== memberToDelete.email));
-    showToast(`${memberToDelete.name}님의 정보가 삭제되었습니다.`);
-    setMemberToDelete(null);
+    if (emailTaken) {
+      showToast('이미 사용 중인 이메일입니다.');
+      return;
+    }
+
+    const oldEmail = currentUser.email;
+    const updatedUser = {
+      ...currentUser,
+      name: trimmedName,
+      email: trimmedEmail,
+      cellGroup: nextCellGroup,
+    };
+
+    setCurrentUser(updatedUser);
+    setMembers((prev) =>
+      prev.map((m) => (m.uid === currentUser.uid ? updatedUser : m))
+    );
+    setMeditations((prev) =>
+      prev.map((m) =>
+        m.userId === currentUser.uid
+          ? { ...m, authorName: trimmedName, cellGroup: nextCellGroup }
+          : m
+      )
+    );
+    if (oldEmail !== trimmedEmail) {
+      setAdminEmails((prev) =>
+        prev.map((email) => (email === oldEmail ? trimmedEmail : email))
+      );
+    }
+
+    setShowProfileModal(false);
+    showToast('내 정보가 수정되었습니다.');
   };
 
   // 관리자: 새 관리자 권한 부여
@@ -906,7 +964,7 @@ export default function App() {
                 onChange={(e) =>
                   setAuthForm({ ...authForm, email: e.target.value })
                 }
-                placeholder="byonghoony@gmail.com"
+                placeholder="이메일을 입력해 주세요"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#DED8CE] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
               />
             </div>
@@ -988,14 +1046,25 @@ export default function App() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setCurrentUser(null)}
-            className="text-[#8E8478] hover:text-[#262320] hover:bg-[#EFEBE2] p-2 rounded-full transition shrink-0"
-            title="로그아웃"
-          >
-            <LogOut className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={openProfileModal}
+              className="text-[#8E8478] hover:text-[#262320] hover:bg-[#EFEBE2] px-2.5 py-1.5 rounded-full transition flex items-center gap-1 text-xs font-semibold"
+              title="내 정보 관리"
+            >
+              <UserCog className="w-4 h-4" />
+              <span className="hidden sm:inline">내 정보 관리</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentUser(null)}
+              className="text-[#8E8478] hover:text-[#262320] hover:bg-[#EFEBE2] p-2 rounded-full transition shrink-0"
+              title="로그아웃"
+            >
+              <LogOut className="w-5 h-5" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -2016,6 +2085,98 @@ export default function App() {
                 삭제하기
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 내 정보 관리 모달 */}
+      {showProfileModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-[#262320] font-bold">
+                <UserCog className="w-5 h-5 text-[#C49A45]" />
+                <span>내 정보 관리</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+                title="닫기"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                  이름
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.name}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, name: e.target.value })
+                  }
+                  placeholder="성함을 입력해 주세요"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                  이메일
+                </label>
+                <input
+                  type="email"
+                  value={profileForm.email}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, email: e.target.value })
+                  }
+                  placeholder="이메일을 입력해 주세요"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                  소속 속교회
+                </label>
+                <select
+                  value={profileForm.cellGroup}
+                  onChange={(e) =>
+                    setProfileForm({
+                      ...profileForm,
+                      cellGroup: e.target.value,
+                    })
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                >
+                  {CELL_GROUPS.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(false)}
+                  className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
+                >
+                  저장하기
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
