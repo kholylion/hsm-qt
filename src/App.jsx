@@ -459,6 +459,11 @@ export default function App() {
   // 모달 & 토스트 상태
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState(null);
+  const [memberToEdit, setMemberToEdit] = useState(null);
+  const [editMemberForm, setEditMemberForm] = useState({
+    name: '',
+    cellGroup: 'cell-1',
+  });
   const [meditationToDelete, setMeditationToDelete] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [profileVerified, setProfileVerified] = useState(false);
@@ -611,7 +616,7 @@ export default function App() {
     });
   }, [completedDateSet, todayStr]);
 
-  // 연속 출석 일수 계산 -> 매달 1일 자동 리셋되는 이번 달 묵상 일수 계산
+  // 매달 1일 자동 리셋되는 이번 달 묵상 일수 계산
   const streakCount = useMemo(() => {
     const currentMonthPrefix = todayStr.slice(0, 7);
     let count = 0;
@@ -634,6 +639,7 @@ export default function App() {
     });
     return count;
   }, [calendarMonth, completedDateSet]);
+
   // 속교회 나눔 목록 (선택한 날짜 기준 필터링, 기본값: 당일)
   const publicMeditations = useMemo(() => {
     return meditations.filter((m) => {
@@ -683,7 +689,7 @@ export default function App() {
       groups.push({
         id: key,
         name: getCellGroupName(key),
-        members: bucket.get(key), // filteredMembers가 이미 가나다순 정렬됨
+        members: bucket.get(key),
       });
     });
 
@@ -694,12 +700,14 @@ export default function App() {
   const adminList = useMemo(() => {
     return adminEmails
       .map((email) => {
-        const matched = members.find((m) => m.email === email);
+        const matched = members.find(
+          (m) => normalizeEmail(m.email) === normalizeEmail(email)
+        );
         return {
           email,
           name: matched?.name || '미등록 회원',
           cellGroup: matched?.cellGroup || '-',
-          isSuper: email === SUPER_ADMIN_EMAIL,
+          isSuper: normalizeEmail(email) === normalizeEmail(SUPER_ADMIN_EMAIL),
         };
       })
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
@@ -1088,11 +1096,9 @@ export default function App() {
         showToast('비밀번호는 4자리 이상 입력해 주세요.');
         return;
       }
-      if (authForm.password !== authForm.passwordConfirm) {
-        showToast('비밀번호가 일치하지 않습니다. 다시 옳게 입력해 주세요.');
-        return;
-      }
-      const exists = members.find((m) => m.email === emailTrimmed);
+      const exists = members.find(
+        (m) => normalizeEmail(m.email) === normalizeEmail(emailTrimmed)
+      );
       if (exists) {
         showToast('이미 가입된 이메일입니다.');
         return;
@@ -1118,7 +1124,9 @@ export default function App() {
         showToast(`회원가입 오류: ${err?.code || err?.message || '알 수 없는 오류'}`);
       }
     } else {
-      const found = members.find((m) => m.email === emailTrimmed);
+      const found = members.find(
+        (m) => normalizeEmail(m.email) === normalizeEmail(emailTrimmed)
+      );
       if (!found) {
         showToast('등록되지 않은 이메일입니다. 회원가입을 진행해 주세요.');
         return;
@@ -1197,6 +1205,54 @@ export default function App() {
     } catch (err) {
       console.error(err);
       showToast('삭제 중 오류가 발생했습니다.');
+    }
+  };
+
+  // 관리자: 성도 정보(이름, 소속 속교회) 수정 모달 열기
+  const openEditMemberModal = (member) => {
+    setMemberToEdit(member);
+    setEditMemberForm({
+      name: member.name || '',
+      cellGroup: member.cellGroup || 'cell-1',
+    });
+  };
+
+  // 관리자: 성도 정보(이름, 소속 속교회) 수정 저장
+  const handleSaveMemberEdit = async (e) => {
+    e.preventDefault();
+    if (!memberToEdit || !firebaseUser) return;
+    const trimmedName = editMemberForm.name.trim();
+    const nextCellGroup = editMemberForm.cellGroup;
+    if (!trimmedName) {
+      showToast('이름을 입력해 주세요.');
+      return;
+    }
+
+    try {
+      await updateDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'members', memberToEdit.uid),
+        {
+          name: trimmedName,
+          cellGroup: nextCellGroup,
+        }
+      );
+      const userMeds = meditations.filter((m) => m.userId === memberToEdit.uid);
+      await Promise.all(
+        userMeds.map((m) =>
+          updateDoc(
+            doc(db, 'artifacts', appId, 'public', 'data', 'meditations', m.id),
+            {
+              authorName: trimmedName,
+              cellGroup: nextCellGroup,
+            }
+          )
+        )
+      );
+      setMemberToEdit(null);
+      showToast('성도 정보가 수정되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast('성도 정보 수정 중 오류가 발생했습니다.');
     }
   };
 
@@ -1855,7 +1911,7 @@ export default function App() {
                 )}
               </div>
 
-              {/* 속교회 필터 메뉴 */}
+              {/* 속교회 필터 메뉴 (교역자 포함) */}
               <div className="flex items-center gap-2">
                 <Users className="w-5 h-5 text-[#C49A45] ml-1 shrink-0" />
                 <div className="relative flex-1">
@@ -1865,7 +1921,7 @@ export default function App() {
                     className="w-full appearance-none bg-[#FAF9F6] border border-[#E5DFD5] rounded-2xl px-4 py-2.5 pr-10 text-sm font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45] cursor-pointer"
                   >
                     <option value="all">전체 교회 나눔 보기</option>
-                    {CELL_GROUPS.filter((c) => c.id !== 'pastor').map((c) => (
+                    {CELL_GROUPS.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -2844,16 +2900,26 @@ export default function App() {
                             {m.email}
                           </p>
                         </div>
-                        {m.email !== SUPER_ADMIN_EMAIL && (
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => setMemberToDelete(m)}
-                            className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition"
-                            title="성도 탈퇴/삭제"
+                            onClick={() => openEditMemberModal(m)}
+                            className="p-2 text-[#8E8478] hover:text-[#262320] hover:bg-[#F5F2EB] rounded-lg transition"
+                            title="성도 정보 수정"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Pencil className="w-4 h-4" />
                           </button>
-                        )}
+                          {m.email !== SUPER_ADMIN_EMAIL && (
+                            <button
+                              type="button"
+                              onClick={() => setMemberToDelete(m)}
+                              className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition"
+                              title="성도 탈퇴/삭제"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -2886,16 +2952,26 @@ export default function App() {
                                   {m.email}
                                 </p>
                               </div>
-                              {m.email !== SUPER_ADMIN_EMAIL && (
+                              <div className="flex items-center gap-1 shrink-0">
                                 <button
                                   type="button"
-                                  onClick={() => setMemberToDelete(m)}
-                                  className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition"
-                                  title="성도 탈퇴/삭제"
+                                  onClick={() => openEditMemberModal(m)}
+                                  className="p-2 text-[#8E8478] hover:text-[#262320] hover:bg-[#F5F2EB] rounded-lg transition"
+                                  title="성도 정보 수정"
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  <Pencil className="w-4 h-4" />
                                 </button>
-                              )}
+                                {m.email !== SUPER_ADMIN_EMAIL && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setMemberToDelete(m)}
+                                    className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition"
+                                    title="성도 탈퇴/삭제"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -2975,7 +3051,7 @@ export default function App() {
           {[
             { id: 'today', label: '오늘의 묵상', icon: BookOpen },
             { id: 'community', label: '속교회 나눔', icon: Users },
-            { id: 'my', label: '묵상 일기', icon: Calendar },
+            { id: 'my', label: '나의 묵상', icon: Calendar },
             ...(isAdmin
               ? [{ id: 'admin', label: '관리자', icon: Settings }]
               : []),
@@ -3067,6 +3143,83 @@ export default function App() {
                 삭제하기
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 관리자 성도 정보 수정 모달 */}
+      {memberToEdit && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-[#262320] font-bold">
+                <Pencil className="w-4 h-4 text-[#C49A45]" />
+                <span>성도 정보 수정</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMemberToEdit(null)}
+                className="text-gray-400 hover:text-gray-600"
+                title="닫기"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveMemberEdit} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                  이름
+                </label>
+                <input
+                  type="text"
+                  value={editMemberForm.name}
+                  onChange={(e) =>
+                    setEditMemberForm({
+                      ...editMemberForm,
+                      name: e.target.value,
+                    })
+                  }
+                  placeholder="성함을 입력해 주세요"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                  소속 속교회
+                </label>
+                <select
+                  value={editMemberForm.cellGroup}
+                  onChange={(e) =>
+                    setEditMemberForm({
+                      ...editMemberForm,
+                      cellGroup: e.target.value,
+                    })
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                >
+                  {CELL_GROUPS.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setMemberToEdit(null)}
+                  className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
+                >
+                  저장하기
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
