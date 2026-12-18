@@ -461,10 +461,14 @@ export default function App() {
   const [memberToDelete, setMemberToDelete] = useState(null);
   const [meditationToDelete, setMeditationToDelete] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [profileVerified, setProfileVerified] = useState(false);
+  const [profilePasswordCheck, setProfilePasswordCheck] = useState('');
   const [profileForm, setProfileForm] = useState({
     name: '',
     email: '',
     cellGroup: 'cell-1',
+    newPassword: '',
+    newPasswordConfirm: '',
   });
   const [toast, setToast] = useState('');
   const [currentTime, setCurrentTime] = useState(() => Date.now());
@@ -819,7 +823,11 @@ export default function App() {
 
     const targets = meditations
       .filter(
-        (m) => m.date && m.date >= exportStartDate && m.date <= exportEndDate
+        (m) =>
+          m.isPublic &&
+          m.date &&
+          m.date >= exportStartDate &&
+          m.date <= exportEndDate
       )
       .slice()
       .sort((a, b) => {
@@ -828,7 +836,7 @@ export default function App() {
       });
 
     if (targets.length === 0) {
-      showToast('선택한 기간에 작성된 묵상이 없습니다.');
+      showToast('선택한 기간에 공개된 묵상이 없습니다.');
       return;
     }
 
@@ -1094,6 +1102,7 @@ export default function App() {
         uid: newUid,
         name: authForm.name.trim(),
         email: emailTrimmed,
+        password: authForm.password,
         cellGroup: authForm.cellGroup,
       };
       try {
@@ -1183,42 +1192,43 @@ export default function App() {
           memberToDelete.uid
         )
       );
-      if (
-        memberToDelete.email !== SUPER_ADMIN_EMAIL &&
-        adminEmails.includes(memberToDelete.email)
-      ) {
-        await deleteDoc(
-          doc(
-            db,
-            'artifacts',
-            appId,
-            'public',
-            'data',
-            'admins',
-            encodeURIComponent(memberToDelete.email)
-          )
-        );
-      }
-      showToast(`${memberToDelete.name}님의 정보가 삭제되었습니다.`);
       setMemberToDelete(null);
+      showToast('성도 정보가 삭제되었습니다.');
     } catch (err) {
       console.error(err);
-      showToast('성도 삭제 중 오류가 발생했습니다.');
+      showToast('삭제 중 오류가 발생했습니다.');
     }
   };
 
-  // 내 정보 관리 모달 열기
+  // 내 정보 관리 모달 열기 (먼저 비밀번호 확인 단계)
   const openProfileModal = () => {
     if (!currentUser) return;
     setProfileForm({
       name: currentUser.name || '',
       email: currentUser.email || '',
       cellGroup: currentUser.cellGroup || 'cell-1',
+      newPassword: '',
+      newPasswordConfirm: '',
     });
+    setProfilePasswordCheck('');
+    // 기존 계정에 저장된 password가 없는 경우 바로 수정/비밀번호 설정 화면으로 이동
+    setProfileVerified(!currentUser.password);
     setShowProfileModal(true);
   };
 
-  // 내 정보 저장
+  // 내 정보 관리 진입 전 비밀번호 확인
+  const handleVerifyProfilePassword = (e) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    if (profilePasswordCheck !== currentUser.password) {
+      showToast('비밀번호가 일치하지 않습니다.');
+      return;
+    }
+    setProfileVerified(true);
+    setProfilePasswordCheck('');
+  };
+
+  // 내 정보 저장 (비밀번호 변경 포함)
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (!currentUser || !firebaseUser) return;
@@ -1226,10 +1236,23 @@ export default function App() {
     const trimmedName = profileForm.name.trim();
     const trimmedEmail = profileForm.email.trim();
     const nextCellGroup = profileForm.cellGroup;
+    const nextPassword = profileForm.newPassword;
+    const nextPasswordConfirm = profileForm.newPasswordConfirm;
 
     if (!trimmedName || !trimmedEmail) {
       showToast('이름과 이메일을 모두 입력해 주세요.');
       return;
+    }
+
+    if (nextPassword || nextPasswordConfirm) {
+      if (nextPassword.length < 4) {
+        showToast('새 비밀번호는 4자리 이상 입력해 주세요.');
+        return;
+      }
+      if (nextPassword !== nextPasswordConfirm) {
+        showToast('새 비밀번호가 일치하지 않습니다.');
+        return;
+      }
     }
 
     const emailTaken = members.some(
@@ -1246,6 +1269,7 @@ export default function App() {
       name: trimmedName,
       email: trimmedEmail,
       cellGroup: nextCellGroup,
+      ...(nextPassword ? { password: nextPassword } : {}),
     };
 
     try {
@@ -2951,7 +2975,7 @@ export default function App() {
           {[
             { id: 'today', label: '오늘의 묵상', icon: BookOpen },
             { id: 'community', label: '속교회 나눔', icon: Users },
-            { id: 'my', label: '나의 묵상', icon: Calendar },
+            { id: 'my', label: '묵상 일기', icon: Calendar },
             ...(isAdmin
               ? [{ id: 'admin', label: '관리자', icon: Settings }]
               : []),
@@ -3085,7 +3109,7 @@ export default function App() {
       {/* 내 정보 관리 모달 */}
       {showProfileModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-[#262320] font-bold">
                 <UserCog className="w-5 h-5 text-[#C49A45]" />
@@ -3101,75 +3125,164 @@ export default function App() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveProfile} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                  이름
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.name}
-                  onChange={(e) =>
-                    setProfileForm({ ...profileForm, name: e.target.value })
-                  }
-                  placeholder="성함을 입력해 주세요"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                />
-              </div>
+            {!profileVerified ? (
+              <form onSubmit={handleVerifyProfilePassword} className="space-y-3.5">
+                <p className="text-xs text-[#5C5349] leading-relaxed">
+                  개인정보 보호를 위해 현재 비밀번호를 입력해 주세요.
+                </p>
+                <div>
+                  <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                    현재 비밀번호
+                  </label>
+                  <input
+                    type="password"
+                    value={profilePasswordCheck}
+                    onChange={(e) => setProfilePasswordCheck(e.target.value)}
+                    placeholder="비밀번호를 입력해 주세요"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                    autoFocus
+                  />
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowProfileModal(false)}
+                    className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
+                  >
+                    확인
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleSaveProfile} className="space-y-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                    이름
+                  </label>
+                  <input
+                    type="text"
+                    value={profileForm.name}
+                    onChange={(e) =>
+                      setProfileForm({ ...profileForm, name: e.target.value })
+                    }
+                    placeholder="성함을 입력해 주세요"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                  이메일
-                </label>
-                <input
-                  type="email"
-                  value={profileForm.email}
-                  onChange={(e) =>
-                    setProfileForm({ ...profileForm, email: e.target.value })
-                  }
-                  placeholder="이메일을 입력해 주세요"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                />
-              </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                    이메일
+                  </label>
+                  <input
+                    type="email"
+                    value={profileForm.email}
+                    onChange={(e) =>
+                      setProfileForm({ ...profileForm, email: e.target.value })
+                    }
+                    placeholder="이메일을 입력해 주세요"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                  소속 속교회
-                </label>
-                <select
-                  value={profileForm.cellGroup}
-                  onChange={(e) =>
-                    setProfileForm({
-                      ...profileForm,
-                      cellGroup: e.target.value,
-                    })
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                >
-                  {CELL_GROUPS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                    소속 속교회
+                  </label>
+                  <select
+                    value={profileForm.cellGroup}
+                    onChange={(e) =>
+                      setProfileForm({
+                        ...profileForm,
+                        cellGroup: e.target.value,
+                      })
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                  >
+                    {CELL_GROUPS.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowProfileModal(false)}
-                  className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
-                >
-                  취소
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
-                >
-                  저장하기
-                </button>
-              </div>
-            </form>
+                <div className="pt-2 border-t border-[#F3EFE8] space-y-3">
+                  <p className="text-xs font-bold text-[#262320]">
+                    비밀번호 변경 (변경 시에만 입력)
+                  </p>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                      새 비밀번호 (4자리 이상)
+                    </label>
+                    <input
+                      type="password"
+                      value={profileForm.newPassword}
+                      onChange={(e) =>
+                        setProfileForm({
+                          ...profileForm,
+                          newPassword: e.target.value,
+                        })
+                      }
+                      placeholder="새 비밀번호 입력"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                    />
+                    {profileForm.newPassword &&
+                      profileForm.newPassword.length < 4 && (
+                        <p className="mt-1 text-xs font-medium text-red-600">
+                          비밀번호는 4자리 이상 입력해 주세요.
+                        </p>
+                      )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                      새 비밀번호 확인
+                    </label>
+                    <input
+                      type="password"
+                      value={profileForm.newPasswordConfirm}
+                      onChange={(e) =>
+                        setProfileForm({
+                          ...profileForm,
+                          newPasswordConfirm: e.target.value,
+                        })
+                      }
+                      placeholder="새 비밀번호 다시 입력"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                    />
+                    {profileForm.newPasswordConfirm &&
+                      profileForm.newPassword !==
+                        profileForm.newPasswordConfirm && (
+                        <p className="mt-1 text-xs font-medium text-red-600">
+                          새 비밀번호가 일치하지 않습니다.
+                        </p>
+                      )}
+                  </div>
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowProfileModal(false)}
+                    className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
+                  >
+                    저장하기
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}
