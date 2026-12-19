@@ -1,6 +1,6 @@
 {
-  "name": "한소망교회 나를 돌아보는 묵상",
-  "short_name": "나를 돌아보는 묵상",
+  "name": "나돌묵",
+  "short_name": "나돌묵",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F5F2EB",
