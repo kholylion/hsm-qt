@@ -1,20 +1,22 @@
 {
-  "name": "나돌묵 - 나를 돌아보는 묵상",
-  "short_name": "나돌묵",
+  "name": "한소망교회 나를 돌아보는 묵상",
+  "short_name": "나를 돌아보는 묵상",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FAF8F5",
-  "theme_color": "#2B1142",
+  "background_color": "#F5F2EB",
+  "theme_color": "#262320",
   "icons": [
     {
-      "src": "/icon.png",
+      "src": "/logo.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
-      "src": "/icon.png",
+      "src": "/logo.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
