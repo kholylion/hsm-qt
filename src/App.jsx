@@ -189,7 +189,7 @@ const getOffsetDateStr = (daysOffset) => {
 
 const formatKoreanDate = (dateStr) => {
   const dt = new Date(`${dateStr}T00:00:00`);
-  const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+  const dayNames = ['주일', '월', '화', '수', '목', '금', '토'];
   return `${dt.getFullYear()}년 ${dt.getMonth() + 1}월 ${dt.getDate()}일 (${dayNames[dt.getDay()]})`;
 };
 
@@ -509,6 +509,11 @@ export default function App() {
 
   // 오늘 이후 날짜 여부 확인
   const isTodayOrFuture = selectedDate >= todayStr;
+
+  // 선택한 날짜가 주일(일요일)인지 여부 확인
+  const isSundaySelected = useMemo(() => {
+    return new Date(`${selectedDate}T00:00:00`).getDay() === 0;
+  }, [selectedDate]);
 
   // 날짜 이동 핸들러 (미래 날짜로 이동 불가)
   const shiftSelectedDate = (days) => {
@@ -1870,7 +1875,11 @@ export default function App() {
                     rows={9}
                     value={meditationInput}
                     onChange={(e) => setMeditationInput(e.target.value)}
-                    placeholder="오늘 말씀을 통해 주님이 주신 마음과 결단을 자유롭게 기록해 보세요..."
+                    placeholder={
+                      isSundaySelected
+                        ? '오늘 주일 설교 말씀을 통해 하나님께서 내게 주신 은혜를 기록해 보세요.'
+                        : '오늘 말씀 속에서 느낀 하나님의 마음을 헤아려 보고, 말씀에서 발견한 자신의 모습을 성찰하며, 나누고 싶은 은혜를 기록해 보세요.'
+                    }
                     className="w-full min-h-[220px] p-4 rounded-2xl bg-[#FAF9F6] border border-[#E5DFD5] focus:outline-none focus:ring-2 focus:ring-[#C49A45] focus:bg-white text-sm leading-relaxed text-[#262320] placeholder:text-[#A9A094] transition resize-y"
                   />
                   <button
@@ -2188,7 +2197,7 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-7 text-center text-xs font-semibold">
-                  {['일', '월', '화', '수', '목', '금', '토'].map((w, i) => (
+                  {['주일', '월', '화', '수', '목', '금', '토'].map((w, i) => (
                     <div
                       key={w}
                       className={`py-1 ${
