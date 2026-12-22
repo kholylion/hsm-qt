@@ -563,6 +563,22 @@ export default function App() {
     setCommunityDate(nextDate);
   };
 
+  // 관리자 묵상 관리 일별 현황 날짜 이동 핸들러 (미래 날짜로 이동 불가)
+  const shiftStatsDate = (days) => {
+    const base = new Date(`${statsDate}T00:00:00`);
+    base.setDate(base.getDate() + days);
+    const y = base.getFullYear();
+    const m = String(base.getMonth() + 1).padStart(2, '0');
+    const d = String(base.getDate()).padStart(2, '0');
+    const nextDate = `${y}-${m}-${d}`;
+    if (nextDate > todayStr) {
+      showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
+      return;
+    }
+    setStatsDate(nextDate);
+    setSelectedStatsCell(null);
+  };
+
   // 해당 날짜의 묵상 영상 (새벽 6시 이전이거나 미등록이면 오픈된 가장 최신 영상 자동 표시)
   const todayDevotion = useMemo(() => {
     const exactMatch = devotions.find((d) => d.date === selectedDate);
@@ -2596,20 +2612,57 @@ export default function App() {
                   <>
                     {/* 날짜 선택 및 일별 총합 */}
                     <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-sm font-bold text-[#262320] shrink-0">
-                          날짜 선택
-                        </label>
-                        <input
-                          type="date"
-                          value={statsDate}
-                          max={todayStr}
-                          onChange={(e) => {
-                            setStatsDate(e.target.value || todayStr);
-                            setSelectedStatsCell(null);
-                          }}
-                          className="px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                        />
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => shiftStatsDate(-1)}
+                          className="p-2 rounded-xl text-[#5C5349] hover:bg-[#F5F2EB] transition shrink-0"
+                          title="이전 날짜"
+                        >
+                          <ChevronLeft className="w-5 h-5" />
+                        </button>
+                        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
+                          <input
+                            type="date"
+                            value={statsDate}
+                            max={todayStr}
+                            onChange={(e) => {
+                              const nextVal = e.target.value || todayStr;
+                              if (nextVal > todayStr) {
+                                showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
+                                return;
+                              }
+                              setStatsDate(nextVal);
+                              setSelectedStatsCell(null);
+                            }}
+                            className="flex-1 min-w-0 max-w-full box-border appearance-none px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm font-semibold text-center text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                          />
+                          {statsDate !== todayStr && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStatsDate(todayStr);
+                                setSelectedStatsCell(null);
+                              }}
+                              className="px-2.5 py-2 rounded-xl bg-[#FBF2DC] text-[#9A7428] text-xs font-bold hover:bg-[#F5E6C1] transition shrink-0"
+                            >
+                              오늘
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => shiftStatsDate(1)}
+                          disabled={statsDate >= todayStr}
+                          className={`p-2 rounded-xl transition shrink-0 ${
+                            statsDate >= todayStr
+                              ? 'text-[#D6D0C6] cursor-not-allowed'
+                              : 'text-[#5C5349] hover:bg-[#F5F2EB]'
+                          }`}
+                          title="다음 날짜"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
                       </div>
                       <div className="p-4 rounded-2xl bg-[#FBF2DC] flex items-center justify-between">
                         <span className="text-sm font-semibold text-[#7A5C1E]">
