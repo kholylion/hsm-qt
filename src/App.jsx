@@ -163,6 +163,17 @@ function NadolmukSplash({ fading }) {
             <clipPath id="crossWaterClip">
               <rect x="0" y="-40" width="240" height="170" />
             </clipPath>
+            {/* 찬란한 빛무리(글로우) 그라데이션 */}
+            <radialGradient id="radiantLight" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+              <stop offset="35%" stopColor="#FFF0B8" stopOpacity="0.9" />
+              <stop offset="70%" stopColor="#F5C76B" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#F5C76B" stopOpacity="0" />
+            </radialGradient>
+            {/* 빛줄기(스타버스트) 중심용 소프트 글로우 */}
+            <filter id="flareBlur" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="0.6" />
+            </filter>
           </defs>
 
           {/* 1) 펼쳐진 성경 (0.0s 시작) */}
@@ -206,51 +217,57 @@ function NadolmukSplash({ fading }) {
               rx="34"
               ry="10"
               fill="none"
-              stroke="#E5C06F"
-              strokeWidth="2"
-              style={{ animation: 'nadol-ripple 2.1s ease-out 0.25s infinite' }}
+              stroke="#FFE7A3"
+              strokeWidth="1.6"
+              style={{ animation: 'nadol-ripple 2.4s ease-out 0.25s infinite' }}
             />
             <ellipse
               cx="0"
               cy="0"
-              rx="34"
-              ry="10"
+              rx="22"
+              ry="6.5"
               fill="none"
-              stroke="#E5C06F"
-              strokeWidth="1.5"
-              style={{
-                animation: 'nadol-ripple 2.1s ease-out 0.95s infinite',
-              }}
+              stroke="#F6D68A"
+              strokeWidth="1.4"
+              style={{ animation: 'nadol-ripple 2.4s ease-out 0.9s infinite' }}
             />
           </g>
 
-          {/* 3) 반짝이는 5각 별빛들 (십자가 뒤쪽에서 확산) */}
+          {/* 3) 성경 위에서 십자가 주변으로 퍼지는 찬란한 빛줄기(스타버스트)들 */}
           {[
-            { tx: 46, ty: 44, ts: 1.1, d: '0.65s' },
-            { tx: 194, ty: 38, ts: 1.2, d: '0.8s' },
-            { tx: 210, ty: 88, ts: 0.95, d: '1.05s' },
-            { tx: 30, ty: 92, ts: 0.9, d: '1.2s' },
-            { tx: 76, ty: 12, ts: 1.0, d: '0.75s' },
-            { tx: 164, ty: 8, ts: 1.05, d: '0.9s' },
-            { tx: 120, ty: -6, ts: 1.15, d: '0.7s' },
-            { tx: 64, ty: 72, ts: 0.85, d: '1.1s' },
-            { tx: 176, ty: 66, ts: 0.95, d: '1.3s' },
-            { tx: 96, ty: 34, ts: 0.75, d: '0.85s' },
-            { tx: 146, ty: 28, ts: 0.8, d: '1.15s' },
-            { tx: 52, ty: 118, ts: 0.7, d: '1.4s' },
-            { tx: 188, ty: 114, ts: 0.75, d: '1.5s' },
-          ].map((star, idx) => (
-            <path
+            { tx: 46, ty: 44, s: 1.05, ts: 1.2, d: '0.6s' },
+            { tx: 194, ty: 38, s: 1.15, ts: 1.25, d: '0.75s' },
+            { tx: 210, ty: 88, s: 0.9, ts: 1.05, d: '1.0s' },
+            { tx: 30, ty: 92, s: 0.85, ts: 1.0, d: '1.15s' },
+            { tx: 76, ty: 12, s: 1.1, ts: 1.15, d: '0.7s' },
+            { tx: 164, ty: 8, s: 1.15, ts: 1.2, d: '0.85s' },
+            { tx: 120, ty: -6, s: 1.25, ts: 1.3, d: '0.65s' },
+            { tx: 64, ty: 72, s: 0.8, ts: 0.95, d: '1.05s' },
+            { tx: 176, ty: 66, s: 0.9, ts: 1.05, d: '1.25s' },
+            { tx: 96, ty: 34, s: 0.75, ts: 0.9, d: '0.8s' },
+            { tx: 146, ty: 28, s: 0.8, ts: 0.95, d: '1.1s' },
+            { tx: 52, ty: 118, s: 0.7, ts: 0.85, d: '1.35s' },
+            { tx: 188, ty: 114, s: 0.75, ts: 0.9, d: '1.45s' },
+          ].map((light, idx) => (
+            <g
               key={idx}
-              d="M0 -8 L2.35 -3.24 L7.61 -2.47 L3.8 1.24 L4.7 6.47 L0 4 L-4.7 6.47 L-3.8 1.24 L-7.61 -2.47 L-2.35 -3.24 Z"
-              fill="#FFF2C2"
               style={{
-                '--tx': `${star.tx}px`,
-                '--ty': `${star.ty}px`,
-                '--ts': star.ts,
-                animation: `nadol-spark-spread 2.1s ease-out ${star.d} infinite`,
+                '--tx': `${light.tx}px`,
+                '--ty': `${light.ty}px`,
+                '--ts': light.ts,
+                animation: `nadol-spark-spread 2.1s ease-out ${light.d} infinite`,
               }}
-            />
+            >
+              <g transform={`scale(${light.s})`}>
+                {/* 은은한 중심 광채 */}
+                <circle cx="0" cy="0" r="6" fill="url(#radiantLight)" />
+                {/* 깔끔한 5각 별(★) */}
+                <path
+                  d="M0 -8 L2.3 -2.5 L8 -2 L3.7 1.8 L5 7.5 L0 4.3 L-5 7.5 L-3.7 1.8 L-8 -2 L-2.3 -2.5 Z"
+                  fill="#FFF8DF"
+                />
+              </g>
+            </g>
           ))}
 
           {/* 2) 말씀(물) 속에서 아래→위로 솟아오르는 황금 십자가 (가장 앞 레이어에 배치하여 강조) */}
@@ -259,7 +276,7 @@ function NadolmukSplash({ fading }) {
               style={{
                 opacity: 0,
                 animation:
-                  'nadol-cross-rise 1.6s cubic-bezier(0.25, 0.1, 0.25, 1) 0.35s forwards, nadol-cross-glow 2.2s ease-in-out 1.95s infinite',
+                  'nadol-cross-rise 1.4s cubic-bezier(0.25, 0.1, 0.25, 1) 0.35s forwards, nadol-cross-glow 2.2s ease-in-out 1.75s infinite',
               }}
             >
               <path
