@@ -3390,44 +3390,79 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* 일별 묵상 현황 그래프 */}
+                    {/* 월별 일자별 묵상 현황 (날짜 클릭 시 일별 상세로 이동) */}
+                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3">
+                      <h3 className="font-bold text-[15px] text-[#262320]">
+                        일자별 묵상 현황
+                      </h3>
+                      {monthlyStats.dateList.length === 0 ? (
+                        <p className="text-xs text-[#8E8478] text-center py-3">
+                          해당 월에 등록된 묵상이 없습니다.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-[#F3EFE8]">
+                          {monthlyStats.dateList.map((d) => (
+                            <button
+                              key={d.date}
+                              type="button"
+                              onClick={() => {
+                                setStatsDate(d.date);
+                                setStatsMode('daily');
+                                setSelectedStatsCell(null);
+                              }}
+                              className="w-full py-2.5 flex items-center justify-between text-sm hover:bg-[#FAF9F6] px-2 rounded-lg transition"
+                            >
+                              <span className="font-medium text-[#262320]">
+                                {d.date}
+                              </span>
+                              <span className="font-bold text-[#C49A45]">
+                                {d.count}건 →
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 월별 묵상 보고 그래프 */}
                     <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5">
                       <div className="flex items-center justify-between">
                         <h3 className="font-bold text-[15px] text-[#262320]">
-                          속교회별 묵상 그래프
+                          속교회별 월간 누적 그래프
                         </h3>
                         <span className="text-[11px] font-semibold text-[#8E8478]">
-                          {statsDate}
+                          {formatKoreanMonth(statsMonth)}
                         </span>
                       </div>
-                      {dailyStats.total === 0 ? (
+                      {monthlyStats.total === 0 ? (
                         <p className="text-xs text-[#8E8478] text-center py-6">
-                          해당 날짜에 등록된 묵상이 없습니다.
+                          해당 월에 등록된 묵상이 없습니다.
                         </p>
                       ) : (
                         <div className="space-y-2.5">
                           {(() => {
-                            const maxDaily = Math.max(
-                              ...dailyStats.cellList.map((c) => c.count),
+                            const maxMonthly = Math.max(
+                              ...monthlyStats.cellList.map((c) => c.count),
                               1
                             );
-                            return dailyStats.cellList
+                            return monthlyStats.cellList
                               .filter((c) => c.count > 0)
+                              .sort((a, b) => b.count - a.count)
                               .map((cell) => {
-                                const pct = Math.round((cell.count / maxDaily) * 100);
+                                const pct = Math.round((cell.count / maxMonthly) * 100);
                                 return (
-                                  <div key={`daily-chart-${cell.id}`} className="space-y-1">
+                                  <div key={`monthly-chart-${cell.id}`} className="space-y-1">
                                     <div className="flex items-center justify-between text-xs">
                                       <span className="font-semibold text-[#262320]">
                                         {cell.name}
                                       </span>
-                                      <span className="font-bold text-[#9A7428]">
+                                      <span className="font-bold text-[#059669]">
                                         {cell.count}건
                                       </span>
                                     </div>
                                     <div className="w-full h-3 bg-[#F4F1EA] rounded-full overflow-hidden">
                                       <div
-                                        className="h-full bg-gradient-to-r from-[#D8B467] to-[#C49A45] rounded-full transition-all duration-500"
+                                        className="h-full bg-gradient-to-r from-[#34D399] to-[#059669] rounded-full transition-all duration-500"
                                         style={{ width: `${pct}%` }}
                                       />
                                     </div>
@@ -3439,7 +3474,7 @@ export default function App() {
                       )}
                     </div>
                   </>
-                ) : statsMode === 'monthly' ? (
+                ) : (
                   <>
                     {/* 개인 묵상 현황: 월 선택 (좌우 화살표 이동 + 당월 버튼) */}
                     <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3">
@@ -3716,57 +3751,189 @@ export default function App() {
                         </div>
                       )}
                     </div>
-
-                    {/* 월별 묵상 보고 그래프 */}
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5">
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-bold text-[15px] text-[#262320]">
-                          속교회별 월간 누적 그래프
-                        </h3>
-                        <span className="text-[11px] font-semibold text-[#8E8478]">
-                          {formatKoreanMonth(statsMonth)}
-                        </span>
-                      </div>
-                      {monthlyStats.total === 0 ? (
-                        <p className="text-xs text-[#8E8478] text-center py-6">
-                          해당 월에 등록된 묵상이 없습니다.
-                        </p>
-                      ) : (
-                        <div className="space-y-2.5">
-                          {(() => {
-                            const maxMonthly = Math.max(
-                              ...monthlyStats.cellList.map((c) => c.count),
-                              1
-                            );
-                            return monthlyStats.cellList
-                              .filter((c) => c.count > 0)
-                              .sort((a, b) => b.count - a.count)
-                              .map((cell) => {
-                                const pct = Math.round((cell.count / maxMonthly) * 100);
-                                return (
-                                  <div key={`monthly-chart-${cell.id}`} className="space-y-1">
-                                    <div className="flex items-center justify-between text-xs">
-                                      <span className="font-semibold text-[#262320]">
-                                        {cell.name}
-                                      </span>
-                                      <span className="font-bold text-[#059669]">
-                                        {cell.count}건
-                                      </span>
-                                    </div>
-                                    <div className="w-full h-3 bg-[#F4F1EA] rounded-full overflow-hidden">
-                                      <div
-                                        className="h-full bg-gradient-to-r from-[#34D399] to-[#059669] rounded-full transition-all duration-500"
-                                        style={{ width: `${pct}%` }}
-                                      />
-                                    </div>
-                                  </div>
-                                );
-                              });
-                          })()}
-                        </div>
-                      )}
-                    </div>
                   </>
+                )}
+              </div>
+            )}
+
+            {adminSubTab === 'videos' && (
+              <>
+                {/* 묵상 영상 등록 (날짜 + 유튜브 주소만) */}
+                <form
+                  onSubmit={handleAddDevotion}
+                  className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5 overflow-hidden"
+                >
+                  <h3 className="font-bold text-[16px] text-[#262320] flex items-center gap-1.5">
+                    <Plus className="w-4 h-4 text-[#C49A45]" />
+                    묵상 영상 등록
+                  </h3>
+                  <div className="min-w-0 overflow-hidden">
+                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                      공개 날짜 (오전 6시 자동 오픈)
+                    </label>
+                    <input
+                      type="date"
+                      value={newDevotion.date}
+                      onChange={(e) =>
+                        setNewDevotion({ ...newDevotion, date: e.target.value })
+                      }
+                      className="block w-full min-w-0 max-w-full box-border appearance-none px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                    />
+                  </div>
+                  <div className="min-w-0 overflow-hidden">
+                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                      유튜브 영상 주소
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      value={newDevotion.videoUrl}
+                      onChange={(e) =>
+                        setNewDevotion({
+                          ...newDevotion,
+                          videoUrl: e.target.value,
+                        })
+                      }
+                      className="block w-full min-w-0 max-w-full box-border px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isRegisteringVideo}
+                    className="w-full py-3 rounded-2xl bg-[#C49A45] hover:bg-[#B08939] disabled:opacity-60 text-white text-sm font-bold transition shadow-sm"
+                  >
+                    {isRegisteringVideo ? '영상 정보 불러오는 중...' : '영상 등록하기'}
+                  </button>
+                </form>
+
+                {/* 등록된 묵상 영상 목록 */}
+                <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3">
+                  <h3 className="font-bold text-[15px] text-[#262320]">
+                    등록된 묵상 영상 목록
+                  </h3>
+                  <div className="space-y-2.5">
+                    {devotions
+                      .slice()
+                      .sort((a, b) => (a.date < b.date ? 1 : -1))
+                      .map((dev) => (
+                        <div
+                          key={dev.id}
+                          className="p-3.5 rounded-2xl bg-[#FAF9F6] border border-[#EAE5DC] flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#C49A45] flex items-center gap-1.5">
+                              <span>{dev.date}</span>
+                              {!isDevotionOpened(dev.date) && (
+                                <span className="text-[10px] font-semibold bg-[#FBF2DC] text-[#9A7428] px-1.5 py-0.5 rounded-full">
+                                  06:00 예약
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-xs font-semibold text-[#262320] truncate mt-0.5">
+                              {dev.title || dev.videoUrl || '등록된 주소 없음'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDevotion(dev.id)}
+                            className="p-2 text-[#B4ABA0] hover:text-rose-500 rounded-lg transition shrink-0"
+                            title="영상 삭제"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {adminSubTab === 'members' && (
+              <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-[15px] text-[#262320]">
+                    가입 성도 명단 ({filteredMembers.length}명)
+                  </h3>
+                  <div className="flex gap-1 bg-[#F5F2EB] p-1 rounded-xl shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMemberSortMode('name')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                        memberSortMode === 'name'
+                          ? 'bg-[#262320] text-white'
+                          : 'text-[#8E8478] hover:text-[#262320]'
+                      }`}
+                    >
+                      가나다순
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMemberSortMode('cell')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                        memberSortMode === 'cell'
+                          ? 'bg-[#262320] text-white'
+                          : 'text-[#8E8478] hover:text-[#262320]'
+                      }`}
+                    >
+                      속교회별
+                    </button>
+                  </div>
+                </div>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-[#A9A094] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    placeholder="이름, 이메일, 속교회 검색..."
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                  />
+                </div>
+                {filteredMembers.length === 0 ? (
+                  <p className="text-xs text-[#8E8478] text-center py-4">
+                    검색 결과가 없습니다.
+                  </p>
+                ) : memberSortMode === 'name' ? (
+                  <div className="divide-y divide-[#F3EFE8]">
+                    {filteredMembers.map((m) => (
+                      <div
+                        key={m.uid}
+                        className="py-3 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-[#262320]">
+                            {m.name}{' '}
+                            <span className="text-xs font-normal text-[#8E8478]">
+                              · {getCellGroupName(m.cellGroup)}
+                            </span>
+                          </p>
+                          <p className="text-xs text-[#8E8478] truncate">
+                            {m.email}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditMemberModal(m)}
+                            className="p-2 text-[#8E8478] hover:text-[#262320] hover:bg-[#F5F2EB] rounded-lg transition"
+                            title="성도 정보 수정"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          {m.email !== SUPER_ADMIN_EMAIL && (
+                            <button
+                              type="button"
+                              onClick={() => setMemberToDelete(m)}
+                              className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition"
+                              title="성도 탈퇴/삭제"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 ) : (
                   <div className="space-y-3">
                     {groupedMembersByCell.map((group) => (
