@@ -3278,6 +3278,160 @@ export default function App() {
                         })}
                       </div>
                     </div>
+
+                    {/* 월간 일별 속교회 추이 (선그래프: 당월 1일~말일, 1속~교역자) */}
+                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-bold text-[15px] text-[#262320]">
+                          월간 일별 속교회 추이 (선그래프)
+                        </h3>
+                        <span className="text-[11px] font-semibold text-[#8E8478] shrink-0">
+                          {dailyTrendChart.monthLabel} (1일~{dailyTrendChart.lastDay}일)
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#8E8478]">
+                        아래 범례를 누르면 해당 속교회 선만 강조해서 볼 수 있습니다
+                      </p>
+
+                      {(() => {
+                        const W = 560;
+                        const H = 220;
+                        const padL = 28;
+                        const padR = 12;
+                        const padT = 14;
+                        const padB = 28;
+                        const chartW = W - padL - padR;
+                        const chartH = H - padT - padB;
+                        const { days, lastDay, series, maxCount } = dailyTrendChart;
+                        const xFor = (dayIdx) =>
+                          lastDay <= 1 ? padL : padL + (dayIdx / (lastDay - 1)) * chartW;
+                        const yFor = (val) =>
+                          padT + chartH - (val / Math.max(maxCount, 1)) * chartH;
+                        const yTicks = Array.from(
+                          new Set([0, Math.ceil(maxCount / 2), maxCount])
+                        );
+                        const xTicks = days.filter(
+                          (d) => d === 1 || d % 5 === 0 || d === lastDay
+                        );
+
+                        return (
+                          <div className="w-full overflow-x-auto">
+                            <svg
+                              viewBox={`0 0 ${W} ${H}`}
+                              className="w-full min-w-[320px] h-auto"
+                              role="img"
+                              aria-label="월간 일별 속교회 묵상 추이 선그래프"
+                            >
+                              {/* 가로 격자 및 Y축 눈금 */}
+                              {yTicks.map((tick) => {
+                                const y = yFor(tick);
+                                return (
+                                  <g key={`y-${tick}`}>
+                                    <line
+                                      x1={padL}
+                                      y1={y}
+                                      x2={W - padR}
+                                      y2={y}
+                                      stroke="#EAE5DC"
+                                      strokeDasharray={tick === 0 ? undefined : '3 3'}
+                                    />
+                                    <text
+                                      x={padL - 6}
+                                      y={y + 3.5}
+                                      textAnchor="end"
+                                      fontSize="10"
+                                      fill="#8E8478"
+                                    >
+                                      {tick}
+                                    </text>
+                                  </g>
+                                );
+                              })}
+
+                              {/* X축 날짜 눈금 */}
+                              {xTicks.map((d) => {
+                                const x = xFor(d - 1);
+                                return (
+                                  <text
+                                    key={`x-${d}`}
+                                    x={x}
+                                    y={H - 8}
+                                    textAnchor="middle"
+                                    fontSize="10"
+                                    fill="#8E8478"
+                                  >
+                                    {d}일
+                                  </text>
+                                );
+                              })}
+
+                              {/* 속교회별 꺾은선 */}
+                              {series.map((s) => {
+                                const isDimmed =
+                                  highlightedLineCell && highlightedLineCell !== s.id;
+                                const isActive = highlightedLineCell === s.id;
+                                const points = s.counts
+                                  .map((cnt, idx) => `${xFor(idx)},${yFor(cnt)}`)
+                                  .join(' ');
+                                return (
+                                  <polyline
+                                    key={s.id}
+                                    fill="none"
+                                    stroke={s.color}
+                                    strokeWidth={isActive ? 2.8 : 1.6}
+                                    strokeLinejoin="round"
+                                    strokeLinecap="round"
+                                    opacity={isDimmed ? 0.12 : isActive ? 1 : 0.78}
+                                    points={points}
+                                  />
+                                );
+                              })}
+                            </svg>
+                          </div>
+                        );
+                      })()}
+
+                      {/* 범례 (클릭 시 해당 속교회 강조) */}
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {highlightedLineCell && (
+                          <button
+                            type="button"
+                            onClick={() => setHighlightedLineCell(null)}
+                            className="px-2.5 py-1 rounded-full bg-[#262320] text-white text-[11px] font-bold"
+                          >
+                            전체 보기
+                          </button>
+                        )}
+                        {dailyTrendChart.series.map((s) => {
+                          const isActive = highlightedLineCell === s.id;
+                          return (
+                            <button
+                              key={`legend-${s.id}`}
+                              type="button"
+                              onClick={() =>
+                                setHighlightedLineCell(isActive ? null : s.id)
+                              }
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                                isActive
+                                  ? 'bg-[#FBF2DC] border-[#C49A45] text-[#262320]'
+                                  : 'bg-[#FAF9F6] border-[#EAE5DC] text-[#5C5349] hover:bg-[#F4EFE4]'
+                              }`}
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: s.color }}
+                              />
+                              <span>{s.name}</span>
+                              {s.total > 0 && (
+                                <span className="text-[#8E8478] font-normal">
+                                  {s.total}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </>
                 ) : statsMode === 'monthly' ? (
                   <>
