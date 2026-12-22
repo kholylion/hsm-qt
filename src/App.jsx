@@ -310,15 +310,13 @@ function NadolmukSplash({ fading }) {
           나를 돌아보는 묵상
         </p>
         <p
-          className="pt-2 text-[28px] leading-snug font-normal tracking-[0.04em] text-[#E6CFA0]"
+          className="pt-2 text-[22px] sm:text-[24px] leading-snug font-normal tracking-[0.01em] whitespace-nowrap text-[#E6CFA0]"
           style={{
             fontFamily: "'Nanum Pen Script', 'Gaegu', cursive",
             animation: 'nadol-fade-in 1.2s ease-in-out 1.2s both',
           }}
         >
-          말씀으로 성찰하는 삶
-          <br />
-          함께 나누는 은혜
+          말씀으로 성찰하는 삶 함께 나누는 은혜
         </p>
       </div>
     </div>
