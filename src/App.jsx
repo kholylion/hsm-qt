@@ -1112,7 +1112,12 @@ export default function App() {
     });
 
     const series = Object.values(seriesMap);
+    const totalCounts = days.map((_, dayIdx) =>
+      series.reduce((sum, s) => sum + s.counts[dayIdx], 0)
+    );
+    const grandTotal = totalCounts.reduce((sum, v) => sum + v, 0);
     const maxCount = Math.max(
+      ...totalCounts,
       ...series.flatMap((s) => s.counts),
       1
     );
@@ -1122,6 +1127,8 @@ export default function App() {
       days,
       lastDay,
       series,
+      totalCounts,
+      grandTotal,
       maxCount,
     };
   }, [meditations, statsDate]);
@@ -3279,18 +3286,18 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* 월간 일별 속교회 추이 (선그래프: 당월 1일~말일, 1속~교역자) */}
+                    {/* 월간 일별 속교회 추이 (선그래프: 당월 1일~말일, 전체 합계 / 속교회별) */}
                     <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="font-bold text-[15px] text-[#262320]">
-                          월간 일별 속교회 추이 (선그래프)
+                          월간 일별 묵상 추이 (선그래프)
                         </h3>
                         <span className="text-[11px] font-semibold text-[#8E8478] shrink-0">
                           {dailyTrendChart.monthLabel} (1일~{dailyTrendChart.lastDay}일)
                         </span>
                       </div>
                       <p className="text-[11px] text-[#8E8478]">
-                        아래 범례를 누르면 해당 속교회 선만 강조해서 볼 수 있습니다
+                        기본은 전체 속교회 합계입니다 · 아래 범례를 누르면 해당 속교회 추이만 표시됩니다
                       </p>
 
                       {(() => {
@@ -3302,17 +3309,28 @@ export default function App() {
                         const padB = 28;
                         const chartW = W - padL - padR;
                         const chartH = H - padT - padB;
-                        const { days, lastDay, series, maxCount } = dailyTrendChart;
+                        const { days, lastDay, series, totalCounts, maxCount } = dailyTrendChart;
+                        const activeSeries = highlightedLineCell
+                          ? series.find((s) => s.id === highlightedLineCell)
+                          : null;
+                        const displayCounts = activeSeries ? activeSeries.counts : totalCounts;
+                        const lineColor = activeSeries ? activeSeries.color : '#C49A45';
+                        const localMax = Math.max(...displayCounts, 1);
+
                         const xFor = (dayIdx) =>
                           lastDay <= 1 ? padL : padL + (dayIdx / (lastDay - 1)) * chartW;
                         const yFor = (val) =>
-                          padT + chartH - (val / Math.max(maxCount, 1)) * chartH;
+                          padT + chartH - (val / Math.max(activeSeries ? localMax : maxCount, 1)) * chartH;
+                        const yMaxVal = activeSeries ? localMax : maxCount;
                         const yTicks = Array.from(
-                          new Set([0, Math.ceil(maxCount / 2), maxCount])
+                          new Set([0, Math.ceil(yMaxVal / 2), yMaxVal])
                         );
                         const xTicks = days.filter(
                           (d) => d === 1 || d % 5 === 0 || d === lastDay
                         );
+                        const points = displayCounts
+                          .map((cnt, idx) => `${xFor(idx)},${yFor(cnt)}`)
+                          .join(' ');
 
                         return (
                           <div className="w-full overflow-x-auto">
@@ -3320,7 +3338,11 @@ export default function App() {
                               viewBox={`0 0 ${W} ${H}`}
                               className="w-full min-w-[320px] h-auto"
                               role="img"
-                              aria-label="월간 일별 속교회 묵상 추이 선그래프"
+                              aria-label={
+                                activeSeries
+                                  ? `${activeSeries.name} 월간 일별 묵상 추이 선그래프`
+                                  : '전체 속교회 합계 월간 일별 묵상 추이 선그래프'
+                              }
                             >
                               {/* 가로 격자 및 Y축 눈금 */}
                               {yTicks.map((tick) => {
@@ -3365,43 +3387,59 @@ export default function App() {
                                 );
                               })}
 
-                              {/* 속교회별 꺾은선 */}
-                              {series.map((s) => {
-                                const isDimmed =
-                                  highlightedLineCell && highlightedLineCell !== s.id;
-                                const isActive = highlightedLineCell === s.id;
-                                const points = s.counts
-                                  .map((cnt, idx) => `${xFor(idx)},${yFor(cnt)}`)
-                                  .join(' ');
-                                return (
-                                  <polyline
-                                    key={s.id}
-                                    fill="none"
-                                    stroke={s.color}
-                                    strokeWidth={isActive ? 2.8 : 1.6}
-                                    strokeLinejoin="round"
-                                    strokeLinecap="round"
-                                    opacity={isDimmed ? 0.12 : isActive ? 1 : 0.78}
-                                    points={points}
+                              {/* 단일 꺾은선 (전체 합계 또는 선택된 속교회) */}
+                              <polyline
+                                fill="none"
+                                stroke={lineColor}
+                                strokeWidth={2.6}
+                                strokeLinejoin="round"
+                                strokeLinecap="round"
+                                points={points}
+                              />
+                              {/* 0건이 아닌 날짜 포인트 점 표시 */}
+                              {displayCounts.map((cnt, idx) =>
+                                cnt > 0 ? (
+                                  <circle
+                                    key={`pt-${idx}`}
+                                    cx={xFor(idx)}
+                                    cy={yFor(cnt)}
+                                    r={3}
+                                    fill={lineColor}
+                                    stroke="#FFFFFF"
+                                    strokeWidth={1}
                                   />
-                                );
-                              })}
+                                ) : null
+                              )}
                             </svg>
                           </div>
                         );
                       })()}
 
-                      {/* 범례 (클릭 시 해당 속교회 강조) */}
+                      {/* 범례 (전체 보기 = 전체 합계, 속교회 클릭 = 해당 속교회 단독 표시) */}
                       <div className="flex flex-wrap gap-1.5 pt-1">
-                        {highlightedLineCell && (
-                          <button
-                            type="button"
-                            onClick={() => setHighlightedLineCell(null)}
-                            className="px-2.5 py-1 rounded-full bg-[#262320] text-white text-[11px] font-bold"
-                          >
-                            전체 보기
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setHighlightedLineCell(null)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                            !highlightedLineCell
+                              ? 'bg-[#262320] border-[#262320] text-white'
+                              : 'bg-[#FAF9F6] border-[#EAE5DC] text-[#5C5349] hover:bg-[#F4EFE4]'
+                          }`}
+                        >
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#C49A45] shrink-0" />
+                          <span>전체 보기(합계)</span>
+                          {dailyTrendChart.grandTotal > 0 && (
+                            <span
+                              className={
+                                !highlightedLineCell
+                                  ? 'text-[#E6B873] font-normal'
+                                  : 'text-[#8E8478] font-normal'
+                              }
+                            >
+                              {dailyTrendChart.grandTotal}
+                            </span>
+                          )}
+                        </button>
                         {dailyTrendChart.series.map((s) => {
                           const isActive = highlightedLineCell === s.id;
                           return (
