@@ -316,7 +316,9 @@ function NadolmukSplash({ fading }) {
             animation: 'nadol-fade-in 1.2s ease-in-out 1.2s both',
           }}
         >
-          말씀으로 성찰하는 삶 함께 나누는 은혜
+          말씀으로 성찰하는 삶
+          <br />
+          함께 나누는 은혜
         </p>
       </div>
     </div>
