@@ -209,7 +209,7 @@ function NadolmukSplash({ fading }) {
             />
           </g>
 
-          {/* 성경 위에서 잔잔히 퍼지는 황금 물결 (1번 성경책이 나타난 뒤 0.85s 이후 시작) */}
+          {/* 성경 위에서 잔잔히 퍼지는 황금 물결 (1번 성경책이 나타난 뒤 1.0s 이후 시작) */}
           <g transform="translate(120, 128)">
             <ellipse
               cx="0"
@@ -219,7 +219,7 @@ function NadolmukSplash({ fading }) {
               fill="none"
               stroke="#FFE7A3"
               strokeWidth="1.6"
-              style={{ animation: 'nadol-ripple 2.4s ease-out 0.85s infinite' }}
+              style={{ animation: 'nadol-ripple 2.4s ease-out 1.0s infinite' }}
             />
             <ellipse
               cx="0"
@@ -229,7 +229,7 @@ function NadolmukSplash({ fading }) {
               fill="none"
               stroke="#F6D68A"
               strokeWidth="1.4"
-              style={{ animation: 'nadol-ripple 2.4s ease-out 1.45s infinite' }}
+              style={{ animation: 'nadol-ripple 2.4s ease-out 1.6s infinite' }}
             />
           </g>
 
