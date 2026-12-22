@@ -756,6 +756,38 @@ export default function App() {
     setTimeout(() => setToast(''), 3000);
   };
 
+  // 앱 주소 공유하기 (모바일: 공유 시트, PC/미지원: 클립보드 복사)
+  const handleShareApp = async () => {
+    const shareUrl = window.location.href || 'https://hsm-qt.vercel.app/';
+    const shareData = {
+      title: '한소망교회 나를 돌아보는 묵상(나돌묵)',
+      text: '말씀으로 성찰하는 삶, 함께 나누는 은혜. 매일의 묵상을 함께 나눠요!',
+      url: shareUrl,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('앱 주소가 복사되었습니다! 원하는 곳에 붙여넣어 공유해 주세요.');
+    } catch {
+      const tempInput = document.createElement('input');
+      tempInput.value = shareUrl;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast('앱 주소가 복사되었습니다! 원하는 곳에 붙여넣어 공유해 주세요.');
+    }
+  };
+
   const getCellGroupName = (id) =>
     CELL_GROUPS.find((c) => c.id === id)?.name || id;
 
@@ -787,23 +819,6 @@ export default function App() {
       return;
     }
     setSelectedDate(nextDate);
-  };
-
-  // 첫 화면 날짜 클릭 시 달력 팝업 열기 (PC/모바일 호환)
-  const handleOpenDatePicker = () => {
-    const el = dateInputRef.current;
-    if (!el) return;
-    if (typeof el.showPicker === 'function') {
-      try {
-        el.showPicker();
-      } catch {
-        el.focus();
-        el.click();
-      }
-    } else {
-      el.focus();
-      el.click();
-    }
   };
 
   // 속교회 나눔 날짜 이동 핸들러 (미래 날짜로 이동 불가)
@@ -2252,6 +2267,30 @@ export default function App() {
               </div>
             </div>
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={handleShareApp}
+              className="text-[#8E8478] hover:text-[#262320] hover:bg-[#EFEBE2] px-2.5 py-1.5 rounded-full transition flex items-center gap-1 text-xs font-semibold"
+              title="앱 공유하기"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="w-4 h-4"
+                aria-hidden="true"
+              >
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+              </svg>
+              <span className="hidden sm:inline">공유하기</span>
+            </button>
             <button
               type="button"
               onClick={openProfileModal}
