@@ -93,8 +93,9 @@ function NadolmukSplash({ fading }) {
           100% { opacity: 1; transform: translateY(0) scale(1); }
         }
         @keyframes nadol-cross-rise {
-          0% { opacity: 0; transform: translateY(20px) scale(0.92); }
-          100% { opacity: 1; transform: translateY(0) scale(1); }
+          0% { opacity: 0; transform: translateY(68px); }
+          20% { opacity: 1; }
+          100% { opacity: 1; transform: translateY(0); }
         }
         @keyframes nadol-cross-glow {
           0%, 100% { filter: drop-shadow(0 0 10px rgba(246, 214, 138, 0.55)); }
@@ -158,9 +159,13 @@ function NadolmukSplash({ fading }) {
               <stop offset="0%" stopColor="#FFF9EB" />
               <stop offset="100%" stopColor="#E8D2A2" />
             </linearGradient>
+            {/* 십자가 하단이 성경(물 표면 y=130) 아래에서 자연스럽게 솟아오르도록 클리핑 */}
+            <clipPath id="crossWaterClip">
+              <rect x="0" y="-40" width="240" height="170" />
+            </clipPath>
           </defs>
 
-          {/* 펼쳐진 성경 */}
+          {/* 1) 펼쳐진 성경 (0.0s 시작) */}
           <g style={{ animation: 'nadol-book-in 0.8s ease-out forwards' }}>
             {/* 책 표지(바깥 테두리) */}
             <path
@@ -193,7 +198,7 @@ function NadolmukSplash({ fading }) {
             />
           </g>
 
-          {/* 성경 위에서 잔잔히 퍼지는 황금 물결 */}
+          {/* 성경 위에서 잔잔히 퍼지는 황금 물결 (0.25s 이후 시작) */}
           <g transform="translate(120, 128)">
             <ellipse
               cx="0"
@@ -203,7 +208,7 @@ function NadolmukSplash({ fading }) {
               fill="none"
               stroke="#E5C06F"
               strokeWidth="2"
-              style={{ animation: 'nadol-ripple 2.1s ease-out infinite' }}
+              style={{ animation: 'nadol-ripple 2.1s ease-out 0.25s infinite' }}
             />
             <ellipse
               cx="0"
@@ -214,39 +219,42 @@ function NadolmukSplash({ fading }) {
               stroke="#E5C06F"
               strokeWidth="1.5"
               style={{
-                animation: 'nadol-ripple 2.1s ease-out 0.7s infinite',
+                animation: 'nadol-ripple 2.1s ease-out 0.95s infinite',
               }}
             />
           </g>
 
-          {/* 말씀 위로 떠오르며 빛나는 황금 십자가 (아래쪽 기둥을 더 길게) */}
-          <g
-            style={{
-              animation:
-                'nadol-cross-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards, nadol-cross-glow 2.2s ease-in-out 0.9s infinite',
-            }}
-          >
-            <path
-              d="M111 16 H129 V50 H164 V68 H129 V142 H111 V68 H76 V50 H111 Z"
-              fill="url(#splashGold)"
-            />
+          {/* 2) 말씀(물) 속에서 아래→위로 솟아오르는 황금 십자가 (0.35s 시작, 끝은 물에 담김) */}
+          <g clipPath="url(#crossWaterClip)">
+            <g
+              style={{
+                opacity: 0,
+                animation:
+                  'nadol-cross-rise 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards, nadol-cross-glow 2.2s ease-in-out 1.4s infinite',
+              }}
+            >
+              <path
+                d="M111 16 H129 V50 H164 V68 H129 V142 H111 V68 H76 V50 H111 Z"
+                fill="url(#splashGold)"
+              />
+            </g>
           </g>
 
-          {/* 반짝이는 5각 별빛들 (성경 위에서 십자가 주변으로 더 많고 더 높이·넓게 퍼지는 느낌) */}
+          {/* 3) 반짝이는 5각 별빛들 (십자가가 올라온 뒤 0.65s부터 순차적으로 확산) */}
           {[
-            { tx: 46, ty: 44, ts: 1.1, d: '0.05s' },
-            { tx: 194, ty: 38, ts: 1.2, d: '0.25s' },
-            { tx: 210, ty: 88, ts: 0.95, d: '0.55s' },
-            { tx: 30, ty: 92, ts: 0.9, d: '0.75s' },
-            { tx: 76, ty: 12, ts: 1.0, d: '0.15s' },
-            { tx: 164, ty: 8, ts: 1.05, d: '0.4s' },
-            { tx: 120, ty: -6, ts: 1.15, d: '0.2s' },
-            { tx: 64, ty: 72, ts: 0.85, d: '0.6s' },
-            { tx: 176, ty: 66, ts: 0.95, d: '0.85s' },
-            { tx: 96, ty: 34, ts: 0.75, d: '0.35s' },
-            { tx: 146, ty: 28, ts: 0.8, d: '0.7s' },
-            { tx: 52, ty: 118, ts: 0.7, d: '0.95s' },
-            { tx: 188, ty: 114, ts: 0.75, d: '1.05s' },
+            { tx: 46, ty: 44, ts: 1.1, d: '0.65s' },
+            { tx: 194, ty: 38, ts: 1.2, d: '0.8s' },
+            { tx: 210, ty: 88, ts: 0.95, d: '1.05s' },
+            { tx: 30, ty: 92, ts: 0.9, d: '1.2s' },
+            { tx: 76, ty: 12, ts: 1.0, d: '0.75s' },
+            { tx: 164, ty: 8, ts: 1.05, d: '0.9s' },
+            { tx: 120, ty: -6, ts: 1.15, d: '0.7s' },
+            { tx: 64, ty: 72, ts: 0.85, d: '1.1s' },
+            { tx: 176, ty: 66, ts: 0.95, d: '1.3s' },
+            { tx: 96, ty: 34, ts: 0.75, d: '0.85s' },
+            { tx: 146, ty: 28, ts: 0.8, d: '1.15s' },
+            { tx: 52, ty: 118, ts: 0.7, d: '1.4s' },
+            { tx: 188, ty: 114, ts: 0.75, d: '1.5s' },
           ].map((star, idx) => (
             <path
               key={idx}
@@ -266,7 +274,7 @@ function NadolmukSplash({ fading }) {
       {/* 타이틀 텍스트 (성경책에 더 가깝게 배치) */}
       <div
         className="text-center -mt-10 space-y-1.5 relative z-20"
-        style={{ animation: 'nadol-text-in 0.8s ease-out 0.4s both' }}
+        style={{ animation: 'nadol-text-in 0.8s ease-out 0.6s both' }}
       >
         <h1
           className="text-5xl font-bold tracking-[0.12em] pl-[0.12em]"
@@ -286,7 +294,7 @@ function NadolmukSplash({ fading }) {
           className="pt-2 text-[28px] leading-snug font-normal tracking-[0.04em] text-[#E6CFA0]"
           style={{
             fontFamily: "'Nanum Pen Script', 'Gaegu', cursive",
-            animation: 'nadol-fade-in 1.2s ease-in-out 0.9s both',
+            animation: 'nadol-fade-in 1.2s ease-in-out 1.2s both',
           }}
         >
           말씀으로 성찰하는 삶 함께 나누는 은혜
@@ -499,8 +507,8 @@ export default function App() {
   const [splashFading, setSplashFading] = useState(false);
 
   useEffect(() => {
-    const fadeTimer = setTimeout(() => setSplashFading(true), 2200);
-    const hideTimer = setTimeout(() => setShowSplash(false), 2900);
+    const fadeTimer = setTimeout(() => setSplashFading(true), 2800);
+    const hideTimer = setTimeout(() => setShowSplash(false), 3500);
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(hideTimer);
