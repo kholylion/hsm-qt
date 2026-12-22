@@ -3326,7 +3326,10 @@ export default function App() {
                           new Set([0, Math.ceil(yMaxVal / 2), yMaxVal])
                         );
                         const xTicks = days.filter(
-                          (d) => d === 1 || d % 5 === 0 || d === lastDay
+                          (d) =>
+                            d === 1 ||
+                            (d % 5 === 0 && !(lastDay === 31 && d === 30)) ||
+                            d === lastDay
                         );
                         const points = displayCounts
                           .map((cnt, idx) => `${xFor(idx)},${yFor(cnt)}`)
