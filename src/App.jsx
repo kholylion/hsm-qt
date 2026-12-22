@@ -699,6 +699,7 @@ export default function App() {
 
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const dateInputRef = useRef(null);
+  const dailyDateInputRef = useRef(null);
   const monthlyMonthInputRef = useRef(null);
   const personalMonthInputRef = useRef(null);
   const [calendarMonth, setCalendarMonth] = useState(() => {
@@ -3210,21 +3211,42 @@ export default function App() {
                           <ChevronLeft className="w-5 h-5" />
                         </button>
                         <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
-                          <input
-                            type="date"
-                            value={statsDate}
-                            max={todayStr}
-                            onChange={(e) => {
-                              const nextVal = e.target.value || todayStr;
-                              if (nextVal > todayStr) {
-                                showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
-                                return;
-                              }
-                              setStatsDate(nextVal);
-                              setSelectedStatsCell(null);
-                            }}
-                            className="flex-1 min-w-0 max-w-full box-border appearance-none px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm font-semibold text-center text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                          />
+                          <div
+                            onClick={() => handleOpenMonthPicker(dailyDateInputRef)}
+                            className="relative flex-1 min-w-0 bg-[#FAF9F6] border border-[#E5DFD5] rounded-xl px-3 py-2 flex items-center justify-center hover:bg-[#F4F1EA] transition cursor-pointer"
+                            title="클릭하여 날짜 선택"
+                          >
+                            <span className="text-sm font-semibold text-[#262320] pointer-events-none whitespace-nowrap">
+                              {statsDate.replace(/-/g, '.')}
+                            </span>
+                            <Calendar className="w-4 h-4 text-[#C49A45] pointer-events-none shrink-0 absolute right-3 top-1/2 -translate-y-1/2" />
+                            <input
+                              ref={dailyDateInputRef}
+                              type="date"
+                              value={statsDate}
+                              max={todayStr}
+                              onClick={(e) => {
+                                if (typeof e.currentTarget.showPicker === 'function') {
+                                  try {
+                                    e.currentTarget.showPicker();
+                                  } catch {
+                                    // ignore
+                                  }
+                                }
+                              }}
+                              onChange={(e) => {
+                                const nextVal = e.target.value || todayStr;
+                                if (nextVal > todayStr) {
+                                  showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
+                                  return;
+                                }
+                                setStatsDate(nextVal);
+                                setSelectedStatsCell(null);
+                              }}
+                              aria-label="일별 묵상 현황 날짜 선택"
+                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                            />
+                          </div>
                           {statsDate !== todayStr && (
                             <button
                               type="button"
@@ -3774,7 +3796,7 @@ export default function App() {
                         </button>
                         <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
                           <div
-                            onClick={() => handleOpenMonthPicker(personalMonthInputRef)}
+                            onClick={() => handleOpenMonthPicker(monthlyMonthInputRef)}
                             className="relative flex-1 min-w-0 bg-[#FAF9F6] border border-[#E5DFD5] rounded-xl px-3 py-2 flex items-center justify-center hover:bg-[#F4F1EA] transition cursor-pointer"
                             title="클릭하여 연·월 선택"
                           >
@@ -3783,7 +3805,7 @@ export default function App() {
                             </span>
                             <Calendar className="w-4 h-4 text-[#C49A45] pointer-events-none shrink-0 absolute right-3 top-1/2 -translate-y-1/2" />
                             <input
-                              ref={personalMonthInputRef}
+                              ref={monthlyMonthInputRef}
                               type="month"
                               value={statsMonth}
                               max={currentMonthStr}
@@ -3803,15 +3825,19 @@ export default function App() {
                                   return;
                                 }
                                 setStatsMonth(nextVal);
+                                setSelectedStatsCell(null);
                               }}
-                              aria-label="개인 묵상 현황 월 선택"
+                              aria-label="보고 연·월 선택"
                               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                             />
                           </div>
                           {statsMonth !== currentMonthStr && (
                             <button
                               type="button"
-                              onClick={() => setStatsMonth(currentMonthStr)}
+                              onClick={() => {
+                                setStatsMonth(currentMonthStr);
+                                setSelectedStatsCell(null);
+                              }}
                               className="px-2.5 py-2 rounded-xl bg-[#FBF2DC] text-[#9A7428] text-xs font-bold hover:bg-[#F5E6C1] transition shrink-0"
                             >
                               당월
