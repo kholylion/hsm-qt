@@ -305,10 +305,13 @@ export default function App() {
   // 내비게이션 탭 상태
   const [activeTab, setActiveTab] = useState('today');
   const [adminSubTab, setAdminSubTab] = useState('videos'); // 'videos' | 'stats' | 'members' | 'admins'
-  const [statsMode, setStatsMode] = useState('daily'); // 'daily' | 'monthly'
+  const [statsMode, setStatsMode] = useState('daily'); // 'daily' | 'monthly' | 'personal'
   const [statsDate, setStatsDate] = useState(todayStr);
   const [statsMonth, setStatsMonth] = useState(todayStr.slice(0, 7));
   const [selectedStatsCell, setSelectedStatsCell] = useState(null);
+  const [personalSearch, setPersonalSearch] = useState('');
+  const [personalSortMode, setPersonalSortMode] = useState('name'); // 'name' | 'cell'
+  const [selectedPersonalUserId, setSelectedPersonalUserId] = useState(null);
   const [exportStartDate, setExportStartDate] = useState(`${todayStr.slice(0, 7)}-01`);
   const [exportEndDate, setExportEndDate] = useState(todayStr);
 
@@ -577,6 +580,25 @@ export default function App() {
     }
     setStatsDate(nextDate);
     setSelectedStatsCell(null);
+  };
+
+  // 관리자 묵상 관리 월 이동 핸들러 (미래 월로 이동 불가)
+  const currentMonthStr = todayStr.slice(0, 7);
+  const shiftStatsMonth = (monthsOffset) => {
+    const [yStr, mStr] = statsMonth.split('-');
+    const base = new Date(Number(yStr), Number(mStr) - 1 + monthsOffset, 1);
+    const nextMonth = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}`;
+    if (nextMonth > currentMonthStr) {
+      showToast('당월 이후의 월은 이동할 수 없습니다.');
+      return;
+    }
+    setStatsMonth(nextMonth);
+    setSelectedStatsCell(null);
+  };
+
+  const formatKoreanMonth = (monthStr) => {
+    const [y, m] = (monthStr || currentMonthStr).split('-');
+    return `${y}년 ${Number(m)}월`;
   };
 
   // 해당 날짜의 묵상 영상 (새벽 6시 이전이거나 미등록이면 오픈된 가장 최신 영상 자동 표시)
@@ -858,6 +880,71 @@ export default function App() {
     };
   }, [meditations, statsMonth]);
 
+  // 관리자: 개인별 월간 묵상 현황 (성도 이름 가나다순, 검색 지원)
+  const personalMonthlyStats = useMemo(() => {
+    const monthMeds = meditations.filter(
+      (m) => m.date && m.date.startsWith(statsMonth)
+    );
+    const medsByUser = new Map();
+    monthMeds.forEach((m) => {
+      if (!medsByUser.has(m.userId)) medsByUser.set(m.userId, []);
+      medsByUser.get(m.userId).push(m);
+    });
+
+    const q = personalSearch.trim().toLowerCase();
+    return members
+      .filter((m) => {
+        if (!q) return true;
+        return (
+          (m.name || '').toLowerCase().includes(q) ||
+          getCellGroupName(m.cellGroup).toLowerCase().includes(q)
+        );
+      })
+      .map((m) => {
+        const list = (medsByUser.get(m.uid) || [])
+          .slice()
+          .sort((a, b) => (a.date < b.date ? 1 : -1));
+        return {
+          uid: m.uid,
+          name: m.name,
+          cellGroup: m.cellGroup,
+          count: list.length,
+          dates: list,
+        };
+      })
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
+  }, [members, meditations, statsMonth, personalSearch]);
+
+  // 관리자: 속교회별 그룹화된 개인 묵상 현황
+  const groupedPersonalStatsByCell = useMemo(() => {
+    const groups = [];
+    const cellOrder = new Map(CELL_GROUPS.map((c, idx) => [c.id, idx]));
+    const bucket = new Map();
+
+    personalMonthlyStats.forEach((p) => {
+      const key = p.cellGroup || 'visitor';
+      if (!bucket.has(key)) bucket.set(key, []);
+      bucket.get(key).push(p);
+    });
+
+    const sortedKeys = Array.from(bucket.keys()).sort((a, b) => {
+      const ia = cellOrder.has(a) ? cellOrder.get(a) : 999;
+      const ib = cellOrder.has(b) ? cellOrder.get(b) : 999;
+      if (ia !== ib) return ia - ib;
+      return getCellGroupName(a).localeCompare(getCellGroupName(b), 'ko');
+    });
+
+    sortedKeys.forEach((key) => {
+      groups.push({
+        id: key,
+        name: getCellGroupName(key),
+        members: bucket.get(key),
+      });
+    });
+
+    return groups;
+  }, [personalMonthlyStats]);
+
   // 관리자: 선택 기간 묵상 Excel/CSV 다운로드
   const handleSelectAllExportDates = () => {
     if (meditations.length === 0) {
@@ -952,6 +1039,107 @@ export default function App() {
     URL.revokeObjectURL(url);
 
     showToast(`${targets.length}건의 묵상 기록이 다운로드되었습니다.`);
+  };
+
+  // CSV 공통 다운로드 헬퍼 (엑셀 한글 깨짐 방지 BOM 포함)
+  const downloadCsvFile = (filename, lines) => {
+    const csvContent = `\uFEFF${lines.join('\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const escapeCsvValue = (val) => {
+    const str = String(val ?? '');
+    if (str.includes('"') || str.includes(',') || str.includes('\n')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+  // 관리자: 일별 묵상 현황 Excel(CSV) 다운로드
+  const handleDownloadDailyStatsCSV = () => {
+    const lines = [
+      ['날짜', '총 묵상 수'].map(escapeCsvValue).join(','),
+      [statsDate, dailyStats.total].map(escapeCsvValue).join(','),
+      '',
+      ['속교회', '묵상 건수', '작성자 명단'].map(escapeCsvValue).join(','),
+      ...dailyStats.cellList.map((cell) => {
+        const names = cell.writers
+          .map((w) => `${w.name}${!w.isPublic ? '(비공개)' : ''}`)
+          .join(', ');
+        return [cell.name, cell.count, names].map(escapeCsvValue).join(',');
+      }),
+    ];
+    downloadCsvFile(`한소망교회_일별묵상현황_${statsDate}.csv`, lines);
+    showToast(`${statsDate} 일별 묵상 현황이 다운로드되었습니다.`);
+  };
+
+  // 관리자: 월별 묵상 보고 Excel(CSV) 다운로드
+  const handleDownloadMonthlyStatsCSV = () => {
+    const lines = [
+      ['대상 월', '총 묵상 수', '참여 인원'].map(escapeCsvValue).join(','),
+      [statsMonth, monthlyStats.total, monthlyStats.participants]
+        .map(escapeCsvValue)
+        .join(','),
+      '',
+      ['[속교회별 월간 누적]'],
+      ['속교회', '묵상 건수', '참여자 명단(횟수)'].map(escapeCsvValue).join(','),
+      ...monthlyStats.cellList.map((cell) => {
+        const writers = cell.writers
+          .map((w) => `${w.name}(${w.count}회)`)
+          .join(', ');
+        return [cell.name, cell.count, writers].map(escapeCsvValue).join(',');
+      }),
+      '',
+      ['[일자별 묵상 현황]'],
+      ['날짜', '묵상 건수'].map(escapeCsvValue).join(','),
+      ...monthlyStats.dateList.map((d) =>
+        [d.date, d.count].map(escapeCsvValue).join(',')
+      ),
+    ];
+    downloadCsvFile(`한소망교회_월별묵상보고_${statsMonth}.csv`, lines);
+    showToast(`${formatKoreanMonth(statsMonth)} 월별 묵상 보고가 다운로드되었습니다.`);
+  };
+
+  // 관리자: 개인 묵상 현황 Excel(CSV) 다운로드
+  const handleDownloadPersonalStatsCSV = () => {
+    if (personalMonthlyStats.length === 0) {
+      showToast('다운로드할 성도 데이터가 없습니다.');
+      return;
+    }
+    const orderedList =
+      personalSortMode === 'name'
+        ? personalMonthlyStats
+        : groupedPersonalStatsByCell.flatMap((g) => g.members);
+
+    const lines = [
+      ['대상 월', '이름', '속교회', '묵상 횟수', '묵상 날짜 목록']
+        .map(escapeCsvValue)
+        .join(','),
+      ...orderedList.map((person) => {
+        const dates = person.dates
+          .map((m) => `${m.date}${!m.isPublic ? '(비공개)' : ''}`)
+          .join(', ');
+        return [
+          statsMonth,
+          person.name,
+          getCellGroupName(person.cellGroup),
+          person.count,
+          dates,
+        ]
+          .map(escapeCsvValue)
+          .join(',');
+      }),
+    ];
+    downloadCsvFile(`한소망교회_개인묵상현황_${statsMonth}.csv`, lines);
+    showToast(`${formatKoreanMonth(statsMonth)} 개인 묵상 현황이 다운로드되었습니다.`);
   };
 
   // 묵상 글 등록 (하루에 1개만 작성 가능)
@@ -2586,7 +2774,7 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* 일별 / 월별 전환 탭 */}
+                {/* 일별 / 월별 / 개인 전환 탭 */}
                 <div className="flex gap-1.5 bg-white p-1.5 rounded-2xl border border-[#EAE5DC] shadow-sm">
                   <button
                     type="button"
@@ -2615,6 +2803,20 @@ export default function App() {
                     }`}
                   >
                     월별 묵상 보고
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatsMode('personal');
+                      setSelectedStatsCell(null);
+                    }}
+                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                      statsMode === 'personal'
+                        ? 'bg-[#C49A45] text-white'
+                        : 'text-[#8E8478] hover:bg-[#F5F2EB]'
+                    }`}
+                  >
+                    개인 묵상 현황
                   </button>
                 </div>
 
@@ -2682,6 +2884,14 @@ export default function App() {
                           {dailyStats.total}건
                         </span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={handleDownloadDailyStatsCSV}
+                        className="w-full py-2.5 rounded-2xl bg-[#262320] hover:bg-[#3A3531] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm"
+                      >
+                        <Download className="w-4 h-4 text-[#E6B873]" />
+                        일별 묵상 현황 Excel(CSV) 다운로드
+                      </button>
                     </div>
 
                     {/* 속교회별 일별 묵상 수 (클릭 시 묵상자 명단 표시) */}
@@ -2757,25 +2967,68 @@ export default function App() {
                       </div>
                     </div>
                   </>
-                ) : (
+                ) : statsMode === 'monthly' ? (
                   <>
-                    {/* 월 선택 및 월별 요약 */}
+                    {/* 월 선택 및 월별 요약 (좌우 화살표 이동 + 당월 버튼) */}
                     <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-sm font-bold text-[#262320] shrink-0">
-                          보고 연·월 선택
-                        </label>
-                        <input
-                          type="month"
-                          value={statsMonth}
-                          onChange={(e) => {
-                            setStatsMonth(
-                              e.target.value || todayStr.slice(0, 7)
-                            );
-                            setSelectedStatsCell(null);
-                          }}
-                          className="px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                        />
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => shiftStatsMonth(-1)}
+                          className="p-2 rounded-xl text-[#5C5349] hover:bg-[#F5F2EB] transition shrink-0"
+                          title="이전 월"
+                        >
+                          <ChevronLeft className="w-5 h-5" />
+                        </button>
+                        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
+                          <div className="relative flex-1 min-w-0 bg-[#FAF9F6] border border-[#E5DFD5] rounded-xl px-3 py-2 flex items-center justify-center gap-1.5 hover:bg-[#F4F1EA] transition cursor-pointer">
+                            <span className="text-sm font-semibold text-[#262320] pointer-events-none whitespace-nowrap">
+                              {formatKoreanMonth(statsMonth)}
+                            </span>
+                            <Calendar className="w-4 h-4 text-[#C49A45] pointer-events-none shrink-0" />
+                            <input
+                              type="month"
+                              value={statsMonth}
+                              max={currentMonthStr}
+                              onChange={(e) => {
+                                const nextVal = e.target.value || currentMonthStr;
+                                if (nextVal > currentMonthStr) {
+                                  showToast('당월 이후의 월은 이동할 수 없습니다.');
+                                  return;
+                                }
+                                setStatsMonth(nextVal);
+                                setSelectedStatsCell(null);
+                              }}
+                              aria-label="보고 연·월 선택"
+                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                            />
+                          </div>
+                          {statsMonth !== currentMonthStr && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStatsMonth(currentMonthStr);
+                                setSelectedStatsCell(null);
+                              }}
+                              className="px-2.5 py-2 rounded-xl bg-[#FBF2DC] text-[#9A7428] text-xs font-bold hover:bg-[#F5E6C1] transition shrink-0"
+                            >
+                              당월
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => shiftStatsMonth(1)}
+                          disabled={statsMonth >= currentMonthStr}
+                          className={`p-2 rounded-xl transition shrink-0 ${
+                            statsMonth >= currentMonthStr
+                              ? 'text-[#D6D0C6] cursor-not-allowed'
+                              : 'text-[#5C5349] hover:bg-[#F5F2EB]'
+                          }`}
+                          title="다음 월"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
                       </div>
                       <div className="grid grid-cols-2 gap-2.5">
                         <div className="p-4 rounded-2xl bg-[#FBF2DC] text-center">
@@ -2795,6 +3048,14 @@ export default function App() {
                           </p>
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={handleDownloadMonthlyStatsCSV}
+                        className="w-full py-2.5 rounded-2xl bg-[#262320] hover:bg-[#3A3531] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm"
+                      >
+                        <Download className="w-4 h-4 text-[#E6B873]" />
+                        월별 묵상 보고 Excel(CSV) 다운로드
+                      </button>
                     </div>
 
                     {/* 월별 속교회별 누적 (클릭 시 참여자 명단 및 횟수 표시) */}
@@ -2899,6 +3160,284 @@ export default function App() {
                                 {d.count}건 →
                               </span>
                             </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* 개인 묵상 현황: 월 선택 (좌우 화살표 이동 + 당월 버튼) */}
+                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => shiftStatsMonth(-1)}
+                          className="p-2 rounded-xl text-[#5C5349] hover:bg-[#F5F2EB] transition shrink-0"
+                          title="이전 월"
+                        >
+                          <ChevronLeft className="w-5 h-5" />
+                        </button>
+                        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
+                          <div className="relative flex-1 min-w-0 bg-[#FAF9F6] border border-[#E5DFD5] rounded-xl px-3 py-2 flex items-center justify-center gap-1.5 hover:bg-[#F4F1EA] transition cursor-pointer">
+                            <span className="text-sm font-semibold text-[#262320] pointer-events-none whitespace-nowrap">
+                              {formatKoreanMonth(statsMonth)}
+                            </span>
+                            <Calendar className="w-4 h-4 text-[#C49A45] pointer-events-none shrink-0" />
+                            <input
+                              type="month"
+                              value={statsMonth}
+                              max={currentMonthStr}
+                              onChange={(e) => {
+                                const nextVal = e.target.value || currentMonthStr;
+                                if (nextVal > currentMonthStr) {
+                                  showToast('당월 이후의 월은 이동할 수 없습니다.');
+                                  return;
+                                }
+                                setStatsMonth(nextVal);
+                              }}
+                              aria-label="개인 묵상 현황 월 선택"
+                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                            />
+                          </div>
+                          {statsMonth !== currentMonthStr && (
+                            <button
+                              type="button"
+                              onClick={() => setStatsMonth(currentMonthStr)}
+                              className="px-2.5 py-2 rounded-xl bg-[#FBF2DC] text-[#9A7428] text-xs font-bold hover:bg-[#F5E6C1] transition shrink-0"
+                            >
+                              당월
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => shiftStatsMonth(1)}
+                          disabled={statsMonth >= currentMonthStr}
+                          className={`p-2 rounded-xl transition shrink-0 ${
+                            statsMonth >= currentMonthStr
+                              ? 'text-[#D6D0C6] cursor-not-allowed'
+                              : 'text-[#5C5349] hover:bg-[#F5F2EB]'
+                          }`}
+                          title="다음 월"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
+                      </div>
+
+                      <div className="relative">
+                        <Search className="w-4 h-4 text-[#A9A094] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={personalSearch}
+                          onChange={(e) => setPersonalSearch(e.target.value)}
+                          placeholder="성도 이름 또는 속교회 검색..."
+                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleDownloadPersonalStatsCSV}
+                        className="w-full py-2.5 rounded-2xl bg-[#262320] hover:bg-[#3A3531] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm"
+                      >
+                        <Download className="w-4 h-4 text-[#E6B873]" />
+                        개인 묵상 현황 Excel(CSV) 다운로드
+                      </button>
+                    </div>
+
+                    {/* 개인별 묵상 목록 (이름 클릭 시 해당 월 묵상 기록 펼침) */}
+                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-bold text-[15px] text-[#262320]">
+                          성도별 묵상 현황 ({personalMonthlyStats.length}명)
+                        </h3>
+                        <div className="flex gap-1 bg-[#F5F2EB] p-1 rounded-xl shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setPersonalSortMode('name')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                              personalSortMode === 'name'
+                                ? 'bg-[#262320] text-white'
+                                : 'text-[#8E8478] hover:text-[#262320]'
+                            }`}
+                          >
+                            가나다순
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPersonalSortMode('cell')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                              personalSortMode === 'cell'
+                                ? 'bg-[#262320] text-white'
+                                : 'text-[#8E8478] hover:text-[#262320]'
+                            }`}
+                          >
+                            속교회별
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-[#8E8478]">
+                        이름을 누르면 해당 월 묵상 기록이 보입니다
+                      </p>
+                      {personalMonthlyStats.length === 0 ? (
+                        <p className="text-xs text-[#8E8478] text-center py-4">
+                          검색 결과가 없습니다.
+                        </p>
+                      ) : personalSortMode === 'name' ? (
+                        <div className="space-y-2">
+                          {personalMonthlyStats.map((person) => {
+                            const isSelected = selectedPersonalUserId === person.uid;
+                            return (
+                              <div
+                                key={person.uid}
+                                className="rounded-2xl border border-[#EAE5DC] overflow-hidden"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedPersonalUserId(
+                                      isSelected ? null : person.uid
+                                    )
+                                  }
+                                  className={`w-full px-4 py-3 flex items-center justify-between text-sm transition ${
+                                    isSelected
+                                      ? 'bg-[#FBF2DC]/60'
+                                      : 'bg-[#FAF9F6] hover:bg-[#F4EFE4]'
+                                  }`}
+                                >
+                                  <div className="text-left min-w-0">
+                                    <span className="font-semibold text-[#262320]">
+                                      {person.name}
+                                    </span>
+                                    <span className="text-xs text-[#8E8478] ml-1.5">
+                                      · {getCellGroupName(person.cellGroup)}
+                                    </span>
+                                  </div>
+                                  <span className="flex items-center gap-1.5 font-bold text-[#C49A45] shrink-0">
+                                    {person.count}회
+                                    <ChevronRight
+                                      className={`w-4 h-4 text-[#8E8478] transition-transform ${
+                                        isSelected ? 'rotate-90' : ''
+                                      }`}
+                                    />
+                                  </span>
+                                </button>
+
+                                {isSelected && (
+                                  <div className="px-4 py-3 bg-white border-t border-[#F3EFE8] space-y-2">
+                                    <p className="text-xs font-bold text-[#5C5349]">
+                                      {formatKoreanMonth(statsMonth)} 총{' '}
+                                      <span className="text-[#C49A45]">
+                                        {person.count}회
+                                      </span>{' '}
+                                      묵상
+                                    </p>
+                                    {person.dates.length === 0 ? (
+                                      <p className="text-xs text-[#8E8478]">
+                                        해당 월에 작성한 묵상이 없습니다.
+                                      </p>
+                                    ) : (
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {person.dates.map((m) => (
+                                          <span
+                                            key={m.id}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F1EA] text-xs font-semibold text-[#262320]"
+                                          >
+                                            {formatKoreanDate(m.date)}
+                                            {!m.isPublic && (
+                                              <Lock className="w-3 h-3 text-[#8E8478]" />
+                                            )}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {groupedPersonalStatsByCell.map((group) => (
+                            <div
+                              key={group.id}
+                              className="rounded-2xl border border-[#EAE5DC] overflow-hidden"
+                            >
+                              <div className="px-4 py-2 bg-[#FAF9F6] border-b border-[#F3EFE8] flex items-center justify-between">
+                                <span className="text-xs font-bold text-[#262320]">
+                                  {group.name}
+                                </span>
+                                <span className="text-xs font-bold text-[#C49A45]">
+                                  {group.members.length}명
+                                </span>
+                              </div>
+                              <div className="divide-y divide-[#F3EFE8]">
+                                {group.members.map((person) => {
+                                  const isSelected = selectedPersonalUserId === person.uid;
+                                  return (
+                                    <div key={person.uid}>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setSelectedPersonalUserId(
+                                            isSelected ? null : person.uid
+                                          )
+                                        }
+                                        className={`w-full px-4 py-3 flex items-center justify-between text-sm transition ${
+                                          isSelected
+                                            ? 'bg-[#FBF2DC]/60'
+                                            : 'bg-white hover:bg-[#FAF9F6]'
+                                        }`}
+                                      >
+                                        <span className="font-semibold text-[#262320]">
+                                          {person.name}
+                                        </span>
+                                        <span className="flex items-center gap-1.5 font-bold text-[#C49A45] shrink-0">
+                                          {person.count}회
+                                          <ChevronRight
+                                            className={`w-4 h-4 text-[#8E8478] transition-transform ${
+                                              isSelected ? 'rotate-90' : ''
+                                            }`}
+                                          />
+                                        </span>
+                                      </button>
+
+                                      {isSelected && (
+                                        <div className="px-4 py-3 bg-[#FAF9F6]/60 border-t border-[#F3EFE8] space-y-2">
+                                          <p className="text-xs font-bold text-[#5C5349]">
+                                            {formatKoreanMonth(statsMonth)} 총{' '}
+                                            <span className="text-[#C49A45]">
+                                              {person.count}회
+                                            </span>{' '}
+                                            묵상
+                                          </p>
+                                          {person.dates.length === 0 ? (
+                                            <p className="text-xs text-[#8E8478]">
+                                              해당 월에 작성한 묵상이 없습니다.
+                                            </p>
+                                          ) : (
+                                            <div className="flex flex-wrap gap-1.5">
+                                              {person.dates.map((m) => (
+                                                <span
+                                                  key={m.id}
+                                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#EAE5DC] text-xs font-semibold text-[#262320]"
+                                                >
+                                                  {formatKoreanDate(m.date)}
+                                                  {!m.isPublic && (
+                                                    <Lock className="w-3 h-3 text-[#8E8478]" />
+                                                  )}
+                                                </span>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           ))}
                         </div>
                       )}
