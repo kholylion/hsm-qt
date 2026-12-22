@@ -72,8 +72,228 @@ const db = firebaseApp ? getFirestore(firebaseApp) : null;
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
 
 /**
+ * 앱 시작 시 표시되는 '나돌묵' 스플래시 화면 컴포넌트
+ * 보라색 배경 위 펼쳐진 성경, 퍼지는 물결, 떠오르는 황금 십자가와 반짝이는 별빛 애니메이션을 재생합니다.
+ */
+function NadolmukSplash({ fading }) {
+  return (
+    <div
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center px-6 transition-opacity duration-700 ${
+        fading ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      }`}
+      style={{
+        background:
+          'radial-gradient(circle at 50% 42%, #472863 0%, #2C1742 52%, #190C28 100%)',
+      }}
+    >
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Gaegu:wght@400;700&display=swap');
+        @keyframes nadol-book-in {
+          0% { opacity: 0; transform: translateY(18px) scale(0.94); }
+          100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes nadol-cross-rise {
+          0% { opacity: 0; transform: translateY(20px) scale(0.92); }
+          100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes nadol-cross-glow {
+          0%, 100% { filter: drop-shadow(0 0 10px rgba(246, 214, 138, 0.55)); }
+          50% { filter: drop-shadow(0 0 24px rgba(255, 234, 175, 0.95)); }
+        }
+        @keyframes nadol-ripple {
+          0% { transform: scale(0.5); opacity: 0.85; }
+          100% { transform: scale(1.6); opacity: 0; }
+        }
+        @keyframes nadol-twinkle {
+          0%, 100% { opacity: 0.25; transform: scale(0.75); }
+          50% { opacity: 1; transform: scale(1.2); }
+        }
+        @keyframes nadol-spark-spread {
+          0% {
+            opacity: 0;
+            transform: translate(120px, 120px) scale(0.3);
+          }
+          30% {
+            opacity: 1;
+          }
+          100% {
+            opacity: 0;
+            transform: translate(var(--tx), var(--ty)) scale(var(--ts));
+          }
+        }
+        @keyframes nadol-text-in {
+          0% { opacity: 0; transform: translateY(12px); }
+          100% { opacity: 1; transform: translateY(0); }
+        }
+      `}</style>
+
+      {/* 성경 + 물결 + 십자가 + 별빛 일러스트 */}
+      <div className="relative w-64 h-64 flex items-center justify-center">
+        {/* 은은한 배경 후광 */}
+        <div
+          className="absolute w-44 h-44 rounded-full pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(247, 217, 142, 0.32) 0%, rgba(247, 217, 142, 0) 70%)',
+            animation: 'nadol-cross-glow 2.2s ease-in-out infinite',
+          }}
+        />
+
+        <svg
+          viewBox="0 0 240 220"
+          className="w-60 h-56 relative z-10 overflow-visible"
+          aria-label="나돌묵 스플래시 로고"
+        >
+          <defs>
+            <linearGradient id="splashGold" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFF4D0" />
+              <stop offset="45%" stopColor="#E9C77B" />
+              <stop offset="100%" stopColor="#B88B3B" />
+            </linearGradient>
+            <linearGradient id="splashPage" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#FFF9EB" />
+              <stop offset="100%" stopColor="#E8D2A2" />
+            </linearGradient>
+          </defs>
+
+          {/* 펼쳐진 성경 */}
+          <g style={{ animation: 'nadol-book-in 0.8s ease-out forwards' }}>
+            {/* 책 표지(바깥 테두리) */}
+            <path
+              d="M28 168 L54 114 Q86 105 120 120 Q154 105 186 114 L212 168 Q166 158 120 176 Q74 158 28 168 Z"
+              fill="#4B2E66"
+              stroke="#C9A255"
+              strokeWidth="1.5"
+              strokeOpacity="0.6"
+            />
+            {/* 왼쪽 페이지 */}
+            <path
+              d="M38 160 L60 112 Q89 102 120 118 L120 166 Q80 148 38 160 Z"
+              fill="url(#splashPage)"
+            />
+            {/* 오른쪽 페이지 */}
+            <path
+              d="M202 160 L180 112 Q151 102 120 118 L120 166 Q160 148 202 160 Z"
+              fill="url(#splashPage)"
+            />
+            {/* 중앙 제본선 */}
+            <path
+              d="M120 118 L120 168"
+              stroke="#C9A563"
+              strokeWidth="1.5"
+            />
+            {/* 페이지 하단 두께 표현 */}
+            <path
+              d="M36 162 Q78 150 120 168 Q162 150 204 162 L202 166 Q162 154 120 172 Q78 154 38 166 Z"
+              fill="#D4B77A"
+            />
+          </g>
+
+          {/* 성경 위에서 잔잔히 퍼지는 황금 물결 */}
+          <g transform="translate(120, 128)">
+            <ellipse
+              cx="0"
+              cy="0"
+              rx="34"
+              ry="10"
+              fill="none"
+              stroke="#E5C06F"
+              strokeWidth="2"
+              style={{ animation: 'nadol-ripple 2.1s ease-out infinite' }}
+            />
+            <ellipse
+              cx="0"
+              cy="0"
+              rx="34"
+              ry="10"
+              fill="none"
+              stroke="#E5C06F"
+              strokeWidth="1.5"
+              style={{
+                animation: 'nadol-ripple 2.1s ease-out 0.7s infinite',
+              }}
+            />
+          </g>
+
+          {/* 말씀 위로 떠오르며 빛나는 황금 십자가 (더 크고 웅장하게) */}
+          <g
+            style={{
+              animation:
+                'nadol-cross-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards, nadol-cross-glow 2.2s ease-in-out 0.9s infinite',
+            }}
+          >
+            <path
+              d="M111 22 H129 V58 H164 V76 H129 V134 H111 V76 H76 V58 H111 Z"
+              fill="url(#splashGold)"
+            />
+          </g>
+
+          {/* 반짝이는 별빛들 (성경 위에서 십자가 주변으로 더 많고 더 높이·넓게 퍼지는 느낌) */}
+          {[
+            { tx: 46, ty: 44, ts: 1.1, d: '0.05s' },
+            { tx: 194, ty: 38, ts: 1.2, d: '0.25s' },
+            { tx: 210, ty: 88, ts: 0.95, d: '0.55s' },
+            { tx: 30, ty: 92, ts: 0.9, d: '0.75s' },
+            { tx: 76, ty: 12, ts: 1.0, d: '0.15s' },
+            { tx: 164, ty: 8, ts: 1.05, d: '0.4s' },
+            { tx: 120, ty: -6, ts: 1.15, d: '0.2s' },
+            { tx: 64, ty: 72, ts: 0.85, d: '0.6s' },
+            { tx: 176, ty: 66, ts: 0.95, d: '0.85s' },
+            { tx: 96, ty: 34, ts: 0.75, d: '0.35s' },
+            { tx: 146, ty: 28, ts: 0.8, d: '0.7s' },
+            { tx: 52, ty: 118, ts: 0.7, d: '0.95s' },
+            { tx: 188, ty: 114, ts: 0.75, d: '1.05s' },
+          ].map((star, idx) => (
+            <path
+              key={idx}
+              d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2 Z"
+              fill="#FFF2C2"
+              style={{
+                '--tx': `${star.tx}px`,
+                '--ty': `${star.ty}px`,
+                '--ts': star.ts,
+                animation: `nadol-spark-spread 2.1s ease-out ${star.d} infinite`,
+              }}
+            />
+          ))}
+        </svg>
+      </div>
+
+      {/* 타이틀 텍스트 */}
+      <div
+        className="text-center -mt-3 space-y-1.5"
+        style={{ animation: 'nadol-text-in 0.8s ease-out 0.4s both' }}
+      >
+        <h1
+          className="text-5xl font-bold tracking-[0.12em] pl-[0.12em]"
+          style={{
+            background: 'linear-gradient(180deg, #FFF3CC 0%, #D9B362 100%)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            fontFamily: 'serif',
+          }}
+        >
+          나돌묵
+        </h1>
+        <p className="text-[15px] font-medium tracking-[0.18em] pl-[0.18em] text-[#E6CFA0]">
+          나를 돌아보는 묵상
+        </p>
+        <p
+          className="pt-2 text-[22px] font-normal tracking-[0.04em] text-[#E6CFA0]"
+          style={{
+            fontFamily: "'Nanum Pen Script', 'Gaegu', cursive",
+            animation: 'nadol-text-in 0.9s ease-out 0.9s both',
+          }}
+        >
+          말씀으로 성찰하는 삶 함께 나누는 은혜
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
  * 한소망교회 심볼 인라인 SVG 로고 컴포넌트
- * 첨부해주신 로고의 파란색 물결, 열린 책 형태의 여백, 주황색 십자가를 표현합니다.
  */
 function ChurchLogo({ className = 'w-7 h-7' }) {
   return (
@@ -95,14 +315,10 @@ function ChurchLogo({ className = 'w-7 h-7' }) {
           <stop offset="100%" stopColor="#E05A0B" />
         </linearGradient>
       </defs>
-
-      {/* 바깥쪽 파란색 원형 물결 및 중앙 열린 책/빛 여백 */}
       <path
         d="M36 25C20 31 12 46 13 62C15 80 31 94 51 94C72 94 88 79 88 57C88 43 81 31 70 24C67 28 65 37 64 51C63 63 61 68 56 70L34 73C38 66 40 55 38 41C37 33 36 28 36 25Z"
         fill="url(#hsBlueGrad)"
       />
-
-      {/* 중앙 하단 이중 곡선 포인트 */}
       <path
         d="M31 77C43 75 54 74 62 72C66 67 68 55 69 40C69 32 71 25 75 21"
         stroke="#0082C8"
@@ -115,8 +331,6 @@ function ChurchLogo({ className = 'w-7 h-7' }) {
         strokeWidth="1.8"
         strokeLinecap="round"
       />
-
-      {/* 오른쪽 상단 흰색 붓터치 곡선 여백 */}
       <path
         d="M69 30C77 35 83 45 84 56"
         stroke="#FFFFFF"
@@ -129,16 +343,12 @@ function ChurchLogo({ className = 'w-7 h-7' }) {
         strokeWidth="2.2"
         strokeLinecap="round"
       />
-
-      {/* 왼쪽 하단 붓터치 포인트 */}
       <path
         d="M15 44C12 52 11 60 13 67"
         stroke="#008AD0"
         strokeWidth="2"
         strokeLinecap="round"
       />
-
-      {/* 주황색 뾰족한 십자가 */}
       <path
         d="M42.5 3L44.2 15.8L57 17.5L44.2 19.2L42.5 47L40.8 19.2L28 17.5L40.8 15.8L42.5 3Z"
         fill="url(#hsOrangeGrad)"
@@ -279,6 +489,19 @@ const renderIcon = (IconOrElement, className) => {
 
 export default function App() {
   const todayStr = getTodayStr();
+
+  // 앱 구동 시 스플래시 애니메이션 상태
+  const [showSplash, setShowSplash] = useState(true);
+  const [splashFading, setSplashFading] = useState(false);
+
+  useEffect(() => {
+    const fadeTimer = setTimeout(() => setSplashFading(true), 2200);
+    const hideTimer = setTimeout(() => setShowSplash(false), 2900);
+    return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(hideTimer);
+    };
+  }, []);
 
   // Firebase Auth 사용자 상태
   const [firebaseUser, setFirebaseUser] = useState(null);
@@ -1749,65 +1972,67 @@ export default function App() {
   // 로그인 화면
   if (!currentUser) {
     return (
-      <div className="min-h-screen bg-[#F5F2EB] flex items-center justify-center p-4 text-[#262320]">
-        <div className="w-full max-w-md bg-white rounded-3xl shadow-xl p-8 border border-[#E7E1D6]">
-          <div className="text-center mb-7">
-            <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-[#FAF8F5] border border-[#E7E1D6] flex items-center justify-center">
-              <ChurchLogo className="w-10 h-10" />
-            </div>
-            <p className="text-xs font-semibold tracking-[0.2em] text-[#C49A45] mb-1">
-              한소망교회
-            </p>
-            <h1 className="text-2xl font-bold text-[#262320] tracking-tight">
-              나를 돌아보는 묵상
-            </h1>
-            <p className="text-sm text-[#8C7A6B] mt-1.5">
-              말씀으로 성찰하는 삶, 함께 나누는 은혜
-            </p>
-          </div>
-
-          <div className="flex gap-2 mb-5 bg-[#F4F1EA] p-1 rounded-xl">
-            <button
-              type="button"
-              onClick={() => setAuthMode('login')}
-              className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${
-                authMode === 'login'
-                  ? 'bg-white shadow text-[#262320]'
-                  : 'text-[#8C7A6B]'
-              }`}
-            >
-              로그인
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthMode('signup')}
-              className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${
-                authMode === 'signup'
-                  ? 'bg-white shadow text-[#262320]'
-                  : 'text-[#8C7A6B]'
-              }`}
-            >
-              회원가입
-            </button>
-          </div>
-
-          <form onSubmit={handleAuthSubmit} className="space-y-4">
-            {authMode === 'signup' && (
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  이름(실명)
-                </label>
-                <input
-                  type="text"
-                  value={authForm.name}
-                  onChange={(e) =>
-                    setAuthForm({ ...authForm, name: e.target.value })
-                  }
-                  placeholder="성함을 입력해 주세요"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DED8CE] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                />
+      <>
+        {showSplash && <NadolmukSplash fading={splashFading} />}
+        <div className="min-h-screen bg-[#F5F2EB] flex items-center justify-center p-4 text-[#262320]">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-xl p-8 border border-[#E7E1D6]">
+            <div className="text-center mb-7">
+              <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-[#FAF8F5] border border-[#E7E1D6] flex items-center justify-center">
+                <ChurchLogo className="w-10 h-10" />
               </div>
-            )}
+              <p className="text-xs font-semibold tracking-[0.2em] text-[#C49A45] mb-1">
+                한소망교회
+              </p>
+              <h1 className="text-2xl font-bold text-[#262320] tracking-tight">
+                나를 돌아보는 묵상
+              </h1>
+              <p className="text-sm text-[#8C7A6B] mt-1.5">
+                말씀으로 성찰하는 삶, 함께 나누는 은혜
+              </p>
+            </div>
+
+            <div className="flex gap-2 mb-5 bg-[#F4F1EA] p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setAuthMode('login')}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${
+                  authMode === 'login'
+                    ? 'bg-white shadow text-[#262320]'
+                    : 'text-[#8C7A6B]'
+                }`}
+              >
+                로그인
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode('signup')}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${
+                  authMode === 'signup'
+                    ? 'bg-white shadow text-[#262320]'
+                    : 'text-[#8C7A6B]'
+                }`}
+              >
+                회원가입
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="space-y-4">
+              {authMode === 'signup' && (
+                <div>
+                  <label className="block text-sm font-medium mb-1">
+                    이름(실명)
+                  </label>
+                  <input
+                    type="text"
+                    value={authForm.name}
+                    onChange={(e) =>
+                      setAuthForm({ ...authForm, name: e.target.value })
+                    }
+                    placeholder="성함을 입력해 주세요"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DED8CE] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                  />
+                </div>
+              )}
 
             <div>
               <label className="block text-sm font-medium mb-1">이메일</label>
@@ -1904,34 +2129,37 @@ export default function App() {
           )}
         </div>
       </div>
+      </>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F2EB] text-[#262320] pb-24">
-      {/* 상단 고정 헤더 */}
-      <header className="sticky top-0 z-20 bg-[#FCFBF8]/95 backdrop-blur border-b border-[#EAE5DC] px-4 py-3">
-        <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-white border border-[#EAE5DC] shadow-sm flex items-center justify-center shrink-0">
-              <ChurchLogo className="w-7 h-7" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-[17px] font-bold tracking-tight text-[#262320] truncate">
-                  나를 돌아보는 묵상
-                </h1>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-[#FBF2DC] text-[#C49A45] px-2 py-0.5 rounded-full shrink-0">
-                  <Flame className="w-3 h-3 fill-[#C49A45]" />
-                  {streakCount}일
-                </span>
+    <>
+      {showSplash && <NadolmukSplash fading={splashFading} />}
+      <div className="min-h-screen bg-[#F5F2EB] text-[#262320] pb-24">
+        {/* 상단 고정 헤더 */}
+        <header className="sticky top-0 z-20 bg-[#FCFBF8]/95 backdrop-blur border-b border-[#EAE5DC] px-4 py-3">
+          <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white border border-[#EAE5DC] shadow-sm flex items-center justify-center shrink-0">
+                <ChurchLogo className="w-7 h-7" />
               </div>
-              <p className="text-[12px] text-[#8E8478] truncate">
-                한소망교회 · {getCellGroupName(currentUser.cellGroup)} ·{' '}
-                {currentUser.name}님
-              </p>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h1 className="text-[17px] font-bold tracking-tight text-[#262320] truncate">
+                    나를 돌아보는 묵상
+                  </h1>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-[#FBF2DC] text-[#C49A45] px-2 py-0.5 rounded-full shrink-0">
+                    <Flame className="w-3 h-3 fill-[#C49A45]" />
+                    {streakCount}일
+                  </span>
+                </div>
+                <p className="text-[12px] text-[#8E8478] truncate">
+                  한소망교회 · {getCellGroupName(currentUser.cellGroup)} ·{' '}
+                  {currentUser.name}님
+                </p>
+              </div>
             </div>
-          </div>
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -4142,5 +4370,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </>
   );
 }
