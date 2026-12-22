@@ -1988,20 +1988,30 @@ export default function App() {
                   <ChevronLeft className="w-5 h-5" />
                 </button>
                 <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
-                  <input
-                    type="date"
-                    value={communityDate}
-                    max={todayStr}
-                    onChange={(e) => {
-                      const nextVal = e.target.value || todayStr;
-                      if (nextVal > todayStr) {
-                        showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
-                        return;
-                      }
-                      setCommunityDate(nextVal);
-                    }}
-                    className="flex-1 min-w-0 max-w-full box-border appearance-none bg-[#FAF9F6] border border-[#E5DFD5] rounded-2xl px-3 py-2 text-sm font-semibold text-center text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                  />
+                  <div
+                    className="relative flex-1 min-w-0 bg-[#FAF9F6] border border-[#E5DFD5] rounded-2xl px-3 py-2 flex items-center justify-center gap-1.5 hover:bg-[#F4F1EA] transition cursor-pointer"
+                    title="클릭하여 날짜 선택"
+                  >
+                    <span className="text-sm font-semibold text-[#262320] pointer-events-none whitespace-nowrap">
+                      {formatKoreanDate(communityDate)}
+                    </span>
+                    <Calendar className="w-4 h-4 text-[#C49A45] pointer-events-none shrink-0" />
+                    <input
+                      type="date"
+                      value={communityDate}
+                      max={todayStr}
+                      onChange={(e) => {
+                        const nextVal = e.target.value || todayStr;
+                        if (nextVal > todayStr) {
+                          showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
+                          return;
+                        }
+                        setCommunityDate(nextVal);
+                      }}
+                      aria-label="속교회 나눔 날짜 선택"
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    />
+                  </div>
                   {communityDate !== todayStr && (
                     <button
                       type="button"
