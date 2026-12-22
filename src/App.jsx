@@ -720,6 +720,7 @@ export default function App() {
 
   // 모달 & 토스트 상태
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState(null);
   const [memberToEdit, setMemberToEdit] = useState(null);
   const [editMemberForm, setEditMemberForm] = useState({
@@ -2321,7 +2322,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setCurrentUser(null)}
+              onClick={() => setShowLogoutModal(true)}
               className="text-[#8E8478] hover:text-[#262320] hover:bg-[#EFEBE2] p-2 rounded-full transition shrink-0"
               title="로그아웃"
             >
@@ -4409,6 +4410,50 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {/* 로그아웃 확인 모달 */}
+      {showLogoutModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2 text-[#262320] font-bold">
+                <LogOut className="w-5 h-5 text-[#C49A45]" />
+                <span>로그아웃 하시겠습니까?</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLogoutModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+                title="닫기"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              다시 로그인하시면 작성하신 묵상과 출석 기록을 그대로 이어서 보실 수 있습니다.
+            </p>
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowLogoutModal(false)}
+                className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLogoutModal(false);
+                  setCurrentUser(null);
+                }}
+                className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
+              >
+                로그아웃
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 회원 탈퇴 경고 모달 */}
       {showWithdrawModal && (
