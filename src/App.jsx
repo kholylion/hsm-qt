@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
@@ -440,6 +440,7 @@ export default function App() {
   const [isRegisteringVideo, setIsRegisteringVideo] = useState(false);
 
   const [selectedDate, setSelectedDate] = useState(todayStr);
+  const dateInputRef = useRef(null);
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -530,6 +531,38 @@ export default function App() {
     setSelectedDate(nextDate);
   };
 
+  // 첫 화면 날짜 클릭 시 달력 팝업 열기 (PC/모바일 호환)
+  const handleOpenDatePicker = () => {
+    const el = dateInputRef.current;
+    if (!el) return;
+    if (typeof el.showPicker === 'function') {
+      try {
+        el.showPicker();
+      } catch {
+        el.focus();
+        el.click();
+      }
+    } else {
+      el.focus();
+      el.click();
+    }
+  };
+
+  // 속교회 나눔 날짜 이동 핸들러 (미래 날짜로 이동 불가)
+  const shiftCommunityDate = (days) => {
+    const base = new Date(`${communityDate}T00:00:00`);
+    base.setDate(base.getDate() + days);
+    const y = base.getFullYear();
+    const m = String(base.getMonth() + 1).padStart(2, '0');
+    const d = String(base.getDate()).padStart(2, '0');
+    const nextDate = `${y}-${m}-${d}`;
+    if (nextDate > todayStr) {
+      showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
+      return;
+    }
+    setCommunityDate(nextDate);
+  };
+
   // 해당 날짜의 묵상 영상 (새벽 6시 이전이거나 미등록이면 오픈된 가장 최신 영상 자동 표시)
   const todayDevotion = useMemo(() => {
     const exactMatch = devotions.find((d) => d.date === selectedDate);
@@ -537,7 +570,6 @@ export default function App() {
       return exactMatch;
     }
     if (devotions.length === 0) return null;
-    // 현재 시각(새벽 6시 기준)에 이미 오픈된 영상 중 선택한 날짜 이하의 가장 최신 영상
     const openedSorted = devotions
       .filter((d) => isDevotionOpened(d.date))
       .slice()
@@ -1272,7 +1304,6 @@ export default function App() {
       newPasswordConfirm: '',
     });
     setProfilePasswordCheck('');
-    // 기존 계정에 저장된 password가 없는 경우 바로 수정/비밀번호 설정 화면으로 이동
     setProfileVerified(!currentUser.password);
     setShowProfileModal(true);
   };
@@ -1441,7 +1472,7 @@ export default function App() {
     }
   };
 
-  // 관리자: 영상 등록 (날짜 + 유튜브 URL만 입력하면 본래 제목 자동 추출)
+  // 관리자: 영상 등록 (날짜 + 유튜브 주소만 입력하면 본래 제목 자동 추출)
   const handleAddDevotion = async (e) => {
     e.preventDefault();
     if (!firebaseUser) return;
@@ -1461,7 +1492,6 @@ export default function App() {
     setIsRegisteringVideo(false);
 
     try {
-      // 날짜를 문서 ID로 사용하여 같은 날짜 영상은 자동으로 덮어쓰기
       await setDoc(
         doc(
           db,
@@ -1742,13 +1772,34 @@ export default function App() {
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
-              <div className="text-center">
-                <p className="text-[15px] font-bold text-[#262320]">
+              <div
+                className="relative text-center px-4 py-1 rounded-xl hover:bg-[#FAF9F6] transition flex flex-col items-center cursor-pointer"
+                title="클릭하여 날짜 선택"
+              >
+                <p className="text-[15px] font-bold text-[#262320] flex items-center gap-1.5 pointer-events-none">
                   {formatKoreanDate(selectedDate)}
+                  <Calendar className="w-4 h-4 text-[#C49A45]" />
                 </p>
-                <p className="text-[11px] font-semibold text-[#C49A45] mt-0.5">
-                  오늘의 말씀
+                <p className="text-[11px] font-semibold text-[#C49A45] mt-0.5 pointer-events-none">
+                  {isSundaySelected ? '주일 설교 묵상' : '오늘의 말씀'}
                 </p>
+                <input
+                  ref={dateInputRef}
+                  type="date"
+                  value={selectedDate}
+                  max={todayStr}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    if (!nextVal) return;
+                    if (nextVal > todayStr) {
+                      showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
+                      return;
+                    }
+                    setSelectedDate(nextVal);
+                  }}
+                  aria-label="날짜 선택"
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
               </div>
               <button
                 type="button"
@@ -1899,25 +1950,54 @@ export default function App() {
         {activeTab === 'community' && (
           <section className="space-y-4">
             <div className="bg-white rounded-2xl p-3 shadow-sm border border-[#EAE5DC] space-y-2.5">
-              {/* 날짜 선택 메뉴 (기본값: 오늘) */}
-              <div className="flex items-center gap-2 overflow-hidden">
-                <Calendar className="w-5 h-5 text-[#C49A45] ml-1 shrink-0" />
-                <input
-                  type="date"
-                  value={communityDate}
-                  max={todayStr}
-                  onChange={(e) => setCommunityDate(e.target.value || todayStr)}
-                  className="flex-1 min-w-0 max-w-full box-border appearance-none bg-[#FAF9F6] border border-[#E5DFD5] rounded-2xl px-3.5 py-2 text-sm font-semibold text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                />
-                {communityDate !== todayStr && (
-                  <button
-                    type="button"
-                    onClick={() => setCommunityDate(todayStr)}
-                    className="px-3 py-2 rounded-xl bg-[#FBF2DC] text-[#9A7428] text-xs font-bold hover:bg-[#F5E6C1] transition shrink-0"
-                  >
-                    오늘
-                  </button>
-                )}
+              {/* 날짜 선택 메뉴 (좌우 화살표 이동 가능, 미래 날짜 불가) */}
+              <div className="flex items-center gap-1.5 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => shiftCommunityDate(-1)}
+                  className="p-2 rounded-xl text-[#5C5349] hover:bg-[#F5F2EB] transition shrink-0"
+                  title="이전 날짜"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
+                  <input
+                    type="date"
+                    value={communityDate}
+                    max={todayStr}
+                    onChange={(e) => {
+                      const nextVal = e.target.value || todayStr;
+                      if (nextVal > todayStr) {
+                        showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
+                        return;
+                      }
+                      setCommunityDate(nextVal);
+                    }}
+                    className="flex-1 min-w-0 max-w-full box-border appearance-none bg-[#FAF9F6] border border-[#E5DFD5] rounded-2xl px-3 py-2 text-sm font-semibold text-center text-[#262320] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                  />
+                  {communityDate !== todayStr && (
+                    <button
+                      type="button"
+                      onClick={() => setCommunityDate(todayStr)}
+                      className="px-2.5 py-2 rounded-xl bg-[#FBF2DC] text-[#9A7428] text-xs font-bold hover:bg-[#F5E6C1] transition shrink-0"
+                    >
+                      오늘
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => shiftCommunityDate(1)}
+                  disabled={communityDate >= todayStr}
+                  className={`p-2 rounded-xl transition shrink-0 ${
+                    communityDate >= todayStr
+                      ? 'text-[#D6D0C6] cursor-not-allowed'
+                      : 'text-[#5C5349] hover:bg-[#F5F2EB]'
+                  }`}
+                  title="다음 날짜"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
               </div>
 
               {/* 속교회 필터 메뉴 (교역자 포함) */}
@@ -2994,7 +3074,7 @@ export default function App() {
             {adminSubTab === 'admins' && (
               <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5">
                 <h3 className="font-bold text-[15px] text-[#262320]">
-                  관리자 명단 관리
+                  관리자 명단 관리 ({adminList.length}명)
                 </h3>
                 <form onSubmit={handleAddAdmin} className="flex gap-2">
                   <input
