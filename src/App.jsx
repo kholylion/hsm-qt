@@ -259,7 +259,7 @@ function NadolmukSplash({ fading }) {
               style={{
                 opacity: 0,
                 animation:
-                  'nadol-cross-rise 2.2s cubic-bezier(0.25, 0.1, 0.25, 1) 0.35s forwards, nadol-cross-glow 2.2s ease-in-out 2.55s infinite',
+                  'nadol-cross-rise 1.6s cubic-bezier(0.25, 0.1, 0.25, 1) 0.35s forwards, nadol-cross-glow 2.2s ease-in-out 1.95s infinite',
               }}
             >
               <path
