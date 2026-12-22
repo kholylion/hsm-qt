@@ -125,6 +125,10 @@ function NadolmukSplash({ fading }) {
           0% { opacity: 0; transform: translateY(12px); }
           100% { opacity: 1; transform: translateY(0); }
         }
+        @keyframes nadol-fade-in {
+          0% { opacity: 0; }
+          100% { opacity: 1; }
+        }
       `}</style>
 
       {/* 성경 + 물결 + 십자가 + 별빛 일러스트 */}
@@ -215,7 +219,7 @@ function NadolmukSplash({ fading }) {
             />
           </g>
 
-          {/* 말씀 위로 떠오르며 빛나는 황금 십자가 (더 크고 웅장하게) */}
+          {/* 말씀 위로 떠오르며 빛나는 황금 십자가 (아래쪽 기둥을 더 길게) */}
           <g
             style={{
               animation:
@@ -223,12 +227,12 @@ function NadolmukSplash({ fading }) {
             }}
           >
             <path
-              d="M111 22 H129 V58 H164 V76 H129 V134 H111 V76 H76 V58 H111 Z"
+              d="M111 16 H129 V50 H164 V68 H129 V142 H111 V68 H76 V50 H111 Z"
               fill="url(#splashGold)"
             />
           </g>
 
-          {/* 반짝이는 별빛들 (성경 위에서 십자가 주변으로 더 많고 더 높이·넓게 퍼지는 느낌) */}
+          {/* 반짝이는 5각 별빛들 (성경 위에서 십자가 주변으로 더 많고 더 높이·넓게 퍼지는 느낌) */}
           {[
             { tx: 46, ty: 44, ts: 1.1, d: '0.05s' },
             { tx: 194, ty: 38, ts: 1.2, d: '0.25s' },
@@ -246,7 +250,7 @@ function NadolmukSplash({ fading }) {
           ].map((star, idx) => (
             <path
               key={idx}
-              d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2 Z"
+              d="M0 -8 L2.35 -3.24 L7.61 -2.47 L3.8 1.24 L4.7 6.47 L0 4 L-4.7 6.47 L-3.8 1.24 L-7.61 -2.47 L-2.35 -3.24 Z"
               fill="#FFF2C2"
               style={{
                 '--tx': `${star.tx}px`,
@@ -259,9 +263,9 @@ function NadolmukSplash({ fading }) {
         </svg>
       </div>
 
-      {/* 타이틀 텍스트 */}
+      {/* 타이틀 텍스트 (성경책에 더 가깝게 배치) */}
       <div
-        className="text-center -mt-3 space-y-1.5"
+        className="text-center -mt-10 space-y-1.5 relative z-20"
         style={{ animation: 'nadol-text-in 0.8s ease-out 0.4s both' }}
       >
         <h1
@@ -279,10 +283,10 @@ function NadolmukSplash({ fading }) {
           나를 돌아보는 묵상
         </p>
         <p
-          className="pt-2 text-[22px] font-normal tracking-[0.04em] text-[#E6CFA0]"
+          className="pt-2 text-[28px] leading-snug font-normal tracking-[0.04em] text-[#E6CFA0]"
           style={{
             fontFamily: "'Nanum Pen Script', 'Gaegu', cursive",
-            animation: 'nadol-text-in 0.9s ease-out 0.9s both',
+            animation: 'nadol-fade-in 1.2s ease-in-out 0.9s both',
           }}
         >
           말씀으로 성찰하는 삶 함께 나누는 은혜
