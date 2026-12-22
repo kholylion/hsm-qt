@@ -224,23 +224,7 @@ function NadolmukSplash({ fading }) {
             />
           </g>
 
-          {/* 2) 말씀(물) 속에서 아래→위로 솟아오르는 황금 십자가 (0.35s 시작, 끝은 물에 담김) */}
-          <g clipPath="url(#crossWaterClip)">
-            <g
-              style={{
-                opacity: 0,
-                animation:
-                  'nadol-cross-rise 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards, nadol-cross-glow 2.2s ease-in-out 1.4s infinite',
-              }}
-            >
-              <path
-                d="M111 16 H129 V50 H164 V68 H129 V142 H111 V68 H76 V50 H111 Z"
-                fill="url(#splashGold)"
-              />
-            </g>
-          </g>
-
-          {/* 3) 반짝이는 5각 별빛들 (십자가가 올라온 뒤 0.65s부터 순차적으로 확산) */}
+          {/* 3) 반짝이는 5각 별빛들 (십자가 뒤쪽에서 확산) */}
           {[
             { tx: 46, ty: 44, ts: 1.1, d: '0.65s' },
             { tx: 194, ty: 38, ts: 1.2, d: '0.8s' },
@@ -268,6 +252,22 @@ function NadolmukSplash({ fading }) {
               }}
             />
           ))}
+
+          {/* 2) 말씀(물) 속에서 아래→위로 솟아오르는 황금 십자가 (가장 앞 레이어에 배치하여 강조) */}
+          <g clipPath="url(#crossWaterClip)">
+            <g
+              style={{
+                opacity: 0,
+                animation:
+                  'nadol-cross-rise 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards, nadol-cross-glow 2.2s ease-in-out 1.4s infinite',
+              }}
+            >
+              <path
+                d="M111 16 H129 V50 H164 V68 H129 V142 H111 V68 H76 V50 H111 Z"
+                fill="url(#splashGold)"
+              />
+            </g>
+          </g>
         </svg>
       </div>
 
@@ -507,8 +507,8 @@ export default function App() {
   const [splashFading, setSplashFading] = useState(false);
 
   useEffect(() => {
-    const fadeTimer = setTimeout(() => setSplashFading(true), 2800);
-    const hideTimer = setTimeout(() => setShowSplash(false), 3500);
+    const fadeTimer = setTimeout(() => setSplashFading(true), 3600);
+    const hideTimer = setTimeout(() => setShowSplash(false), 4300);
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(hideTimer);
