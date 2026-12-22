@@ -252,6 +252,8 @@ function NadolmukSplash({ fading }) {
             <g
               key={idx}
               style={{
+                opacity: 0,
+                transform: 'translate(120px, 120px) scale(0.3)',
                 '--tx': `${light.tx}px`,
                 '--ty': `${light.ty}px`,
                 '--ts': light.ts,
