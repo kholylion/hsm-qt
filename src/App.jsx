@@ -209,7 +209,7 @@ function NadolmukSplash({ fading }) {
             />
           </g>
 
-          {/* 성경 위에서 잔잔히 퍼지는 황금 물결 (0.25s 이후 시작) */}
+          {/* 성경 위에서 잔잔히 퍼지는 황금 물결 (1번 성경책이 나타난 뒤 0.85s 이후 시작) */}
           <g transform="translate(120, 128)">
             <ellipse
               cx="0"
@@ -219,7 +219,7 @@ function NadolmukSplash({ fading }) {
               fill="none"
               stroke="#FFE7A3"
               strokeWidth="1.6"
-              style={{ animation: 'nadol-ripple 2.4s ease-out 0.25s infinite' }}
+              style={{ animation: 'nadol-ripple 2.4s ease-out 0.85s infinite' }}
             />
             <ellipse
               cx="0"
@@ -229,25 +229,25 @@ function NadolmukSplash({ fading }) {
               fill="none"
               stroke="#F6D68A"
               strokeWidth="1.4"
-              style={{ animation: 'nadol-ripple 2.4s ease-out 0.9s infinite' }}
+              style={{ animation: 'nadol-ripple 2.4s ease-out 1.45s infinite' }}
             />
           </g>
 
-          {/* 3) 성경 위에서 십자가 주변으로 퍼지는 찬란한 빛줄기(스타버스트)들 */}
+          {/* 3) 성경 위에서 십자가 주변으로 퍼지는 찬란한 빛줄기(스타버스트)들 (십자가 상승 후 1.8s부터 시작) */}
           {[
-            { tx: 46, ty: 44, s: 1.05, ts: 1.2, d: '0.6s' },
-            { tx: 194, ty: 38, s: 1.15, ts: 1.25, d: '0.75s' },
-            { tx: 210, ty: 88, s: 0.9, ts: 1.05, d: '1.0s' },
-            { tx: 30, ty: 92, s: 0.85, ts: 1.0, d: '1.15s' },
-            { tx: 76, ty: 12, s: 1.1, ts: 1.15, d: '0.7s' },
-            { tx: 164, ty: 8, s: 1.15, ts: 1.2, d: '0.85s' },
-            { tx: 120, ty: -6, s: 1.25, ts: 1.3, d: '0.65s' },
-            { tx: 64, ty: 72, s: 0.8, ts: 0.95, d: '1.05s' },
-            { tx: 176, ty: 66, s: 0.9, ts: 1.05, d: '1.25s' },
-            { tx: 96, ty: 34, s: 0.75, ts: 0.9, d: '0.8s' },
-            { tx: 146, ty: 28, s: 0.8, ts: 0.95, d: '1.1s' },
-            { tx: 52, ty: 118, s: 0.7, ts: 0.85, d: '1.35s' },
-            { tx: 188, ty: 114, s: 0.75, ts: 0.9, d: '1.45s' },
+            { tx: 46, ty: 44, s: 1.05, ts: 1.2, d: '1.8s' },
+            { tx: 194, ty: 38, s: 1.15, ts: 1.25, d: '1.95s' },
+            { tx: 210, ty: 88, s: 0.9, ts: 1.05, d: '2.2s' },
+            { tx: 30, ty: 92, s: 0.85, ts: 1.0, d: '2.35s' },
+            { tx: 76, ty: 12, s: 1.1, ts: 1.15, d: '1.9s' },
+            { tx: 164, ty: 8, s: 1.15, ts: 1.2, d: '2.05s' },
+            { tx: 120, ty: -6, s: 1.25, ts: 1.3, d: '1.85s' },
+            { tx: 64, ty: 72, s: 0.8, ts: 0.95, d: '2.25s' },
+            { tx: 176, ty: 66, s: 0.9, ts: 1.05, d: '2.45s' },
+            { tx: 96, ty: 34, s: 0.75, ts: 0.9, d: '2.0s' },
+            { tx: 146, ty: 28, s: 0.8, ts: 0.95, d: '2.3s' },
+            { tx: 52, ty: 118, s: 0.7, ts: 0.85, d: '2.55s' },
+            { tx: 188, ty: 114, s: 0.75, ts: 0.9, d: '2.65s' },
           ].map((light, idx) => (
             <g
               key={idx}
@@ -272,13 +272,13 @@ function NadolmukSplash({ fading }) {
             </g>
           ))}
 
-          {/* 2) 말씀(물) 속에서 아래→위로 솟아오르는 황금 십자가 (가장 앞 레이어에 배치하여 강조) */}
+          {/* 2) 말씀(물) 속에서 아래→위로 솟아오르는 황금 십자가 (물결이 퍼진 뒤 1.1s 시작) */}
           <g clipPath="url(#crossWaterClip)">
             <g
               style={{
                 opacity: 0,
                 animation:
-                  'nadol-cross-rise 1.4s cubic-bezier(0.25, 0.1, 0.25, 1) 0.35s forwards, nadol-cross-glow 2.2s ease-in-out 1.75s infinite',
+                  'nadol-cross-rise 1.4s cubic-bezier(0.25, 0.1, 0.25, 1) 1.1s forwards, nadol-cross-glow 2.2s ease-in-out 2.5s infinite',
               }}
             >
               <path
