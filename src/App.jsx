@@ -1763,49 +1763,60 @@ export default function App() {
         {activeTab === 'today' && (
           <>
             {/* 날짜 선택 카드 */}
-            <section className="bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-[#EAE5DC] flex items-center justify-between">
+            <section className="bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-[#EAE5DC] flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => shiftSelectedDate(-1)}
-                className="p-1.5 rounded-full text-[#5C5349] hover:bg-[#F5F2EB] transition"
+                className="p-1.5 rounded-full text-[#5C5349] hover:bg-[#F5F2EB] transition shrink-0"
                 title="이전 날짜"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
-              <div
-                className="relative text-center px-4 py-1 rounded-xl hover:bg-[#FAF9F6] transition flex flex-col items-center cursor-pointer"
-                title="클릭하여 날짜 선택"
-              >
-                <p className="text-[15px] font-bold text-[#262320] flex items-center gap-1.5 pointer-events-none">
-                  {formatKoreanDate(selectedDate)}
-                  <Calendar className="w-4 h-4 text-[#C49A45]" />
-                </p>
-                <p className="text-[11px] font-semibold text-[#C49A45] mt-0.5 pointer-events-none">
-                  {isSundaySelected ? '주일 설교 묵상' : '오늘의 말씀'}
-                </p>
-                <input
-                  ref={dateInputRef}
-                  type="date"
-                  value={selectedDate}
-                  max={todayStr}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    if (!nextVal) return;
-                    if (nextVal > todayStr) {
-                      showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
-                      return;
-                    }
-                    setSelectedDate(nextVal);
-                  }}
-                  aria-label="날짜 선택"
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                />
+              <div className="flex-1 flex items-center justify-center gap-2 min-w-0">
+                <div
+                  className="relative text-center px-3 py-1 rounded-xl hover:bg-[#FAF9F6] transition flex flex-col items-center cursor-pointer"
+                  title="클릭하여 날짜 선택"
+                >
+                  <p className="text-[15px] font-bold text-[#262320] flex items-center gap-1.5 pointer-events-none whitespace-nowrap">
+                    {formatKoreanDate(selectedDate)}
+                    <Calendar className="w-4 h-4 text-[#C49A45]" />
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#C49A45] mt-0.5 pointer-events-none">
+                    {isSundaySelected ? '주일 설교 묵상' : '오늘의 말씀'}
+                  </p>
+                  <input
+                    ref={dateInputRef}
+                    type="date"
+                    value={selectedDate}
+                    max={todayStr}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      if (!nextVal) return;
+                      if (nextVal > todayStr) {
+                        showToast('오늘 이후의 날짜는 이동할 수 없습니다.');
+                        return;
+                      }
+                      setSelectedDate(nextVal);
+                    }}
+                    aria-label="날짜 선택"
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
+                </div>
+                {selectedDate !== todayStr && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate(todayStr)}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#FBF2DC] text-[#9A7428] text-xs font-bold hover:bg-[#F5E6C1] transition shrink-0"
+                  >
+                    오늘
+                  </button>
+                )}
               </div>
               <button
                 type="button"
                 onClick={() => shiftSelectedDate(1)}
                 disabled={isTodayOrFuture}
-                className={`p-1.5 rounded-full transition ${
+                className={`p-1.5 rounded-full transition shrink-0 ${
                   isTodayOrFuture
                     ? 'text-[#D6D0C6] cursor-not-allowed'
                     : 'text-[#5C5349] hover:bg-[#F5F2EB]'
