@@ -387,8 +387,7 @@ function ChurchLogo({ className = 'w-7 h-7' }) {
     </svg>
   );
 }
-
-// 소속 속교회 목록 (1속교회~12속교회, 청년교회, 청소년교회(고), 청소년교회(중), 출석 교인, 교역자)
+// 소속 속교회 목록 (1속교회~12속교회, 청년교회, 청소년교회(고), 청소년교회(중), 출석 교인, 교역자, 피택자)
 const CELL_GROUPS = [
   { id: 'cell-1', name: '1속교회' },
   { id: 'cell-2', name: '2속교회' },
@@ -407,6 +406,7 @@ const CELL_GROUPS = [
   { id: 'teen-mid', name: '청소년교회(중)' },
   { id: 'visitor', name: '출석 교인' },
   { id: 'pastor', name: '교역자' },
+  { id: 'elected', name: '피택자' },
 ];
 
 const SUPER_ADMIN_EMAIL = 'byonghoony@gmail.com';
