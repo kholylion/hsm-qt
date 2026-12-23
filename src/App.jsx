@@ -556,9 +556,9 @@ export default function App() {
     if (!link) {
       link = document.createElement('link');
       link.setAttribute('rel', 'manifest');
-      link.setAttribute('href', manifestUrl);
       document.head.appendChild(link);
     }
+    link.setAttribute('href', manifestUrl);
 
     return () => {
       URL.revokeObjectURL(manifestUrl);
@@ -2077,6 +2077,7 @@ export default function App() {
     const updatedUser = {
       ...currentUser,
       name: trimmedName,
+      loginId: trimmedEmail,
       email: trimmedEmail,
       cellGroup: nextCellGroup,
       ...(nextPassword ? { password: nextPassword } : {}),
@@ -2139,7 +2140,7 @@ export default function App() {
     if (!firebaseUser) return;
     const trimmed = newAdminEmail.trim();
     if (!trimmed) return;
-    if (adminEmails.includes(trimmed)) {
+    if (adminEmails.some((e) => normalizeId(e) === normalizeId(trimmed))) {
       showToast('이미 관리자로 등록된 아이디입니다.');
       return;
     }
@@ -3830,7 +3831,7 @@ export default function App() {
                         </button>
                         <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
                           <div
-                            onClick={() => handleOpenMonthPicker(monthlyMonthInputRef)}
+                            onClick={() => handleOpenMonthPicker(personalMonthInputRef)}
                             className="relative flex-1 min-w-0 bg-[#FAF9F6] border border-[#E5DFD5] rounded-xl px-3 py-2 flex items-center justify-center hover:bg-[#F4F1EA] transition cursor-pointer"
                             title="클릭하여 연·월 선택"
                           >
@@ -3839,7 +3840,7 @@ export default function App() {
                             </span>
                             <Calendar className="w-4 h-4 text-[#C49A45] pointer-events-none shrink-0 absolute right-3 top-1/2 -translate-y-1/2" />
                             <input
-                              ref={monthlyMonthInputRef}
+                              ref={personalMonthInputRef}
                               type="month"
                               value={statsMonth}
                               max={currentMonthStr}
