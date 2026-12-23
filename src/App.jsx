@@ -2140,7 +2140,7 @@ export default function App() {
     const trimmed = newAdminEmail.trim();
     if (!trimmed) return;
     if (adminEmails.includes(trimmed)) {
-      showToast('이미 관리자로 등록된 이메일입니다.');
+      showToast('이미 관리자로 등록된 아이디입니다.');
       return;
     }
     try {
@@ -4587,8 +4587,8 @@ export default function App() {
                 </h3>
                 <form onSubmit={handleAddAdmin} className="flex gap-2">
                   <input
-                    type="email"
-                    placeholder="추가할 이메일 입력"
+                    type="text"
+                    placeholder="추가할 아이디 입력"
                     value={newAdminEmail}
                     onChange={(e) => setNewAdminEmail(e.target.value)}
                     className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
