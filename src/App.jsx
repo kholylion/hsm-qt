@@ -409,7 +409,7 @@ const CELL_GROUPS = [
   { id: 'elected', name: '피택자' },
 ];
 
-const SUPER_ADMIN_EMAIL = 'byonghoony@gmail.com';
+const SUPER_ADMIN_ID = 'holylion';
 
 const getTodayStr = () => {
   const now = new Date();
@@ -550,11 +550,14 @@ export default function App() {
   const [authMode, setAuthMode] = useState('login');
   const [authForm, setAuthForm] = useState({
     name: '',
+    birthDate: '',
+    userIdInput: '',
     email: '',
     password: '',
     passwordConfirm: '',
     cellGroup: 'cell-1',
   });
+  const [idCheckStatus, setIdCheckStatus] = useState(null); // null | 'available' | 'duplicate' | 'invalid'
 
   // 내비게이션 탭 상태
   const [activeTab, setActiveTab] = useState('today');
@@ -572,7 +575,7 @@ export default function App() {
 
   // 데이터 상태 (Firestore 실시간 연동)
   const [members, setMembers] = useState([]);
-  const [adminEmails, setAdminEmails] = useState([SUPER_ADMIN_EMAIL]);
+  const [adminEmails, setAdminEmails] = useState([SUPER_ADMIN_ID]);
   const [devotions, setDevotions] = useState([]);
   const [meditations, setMeditations] = useState([]);
 
@@ -625,8 +628,8 @@ export default function App() {
       adminsRef,
       (snap) => {
         const list = snap.docs.map((d) => d.data().email).filter(Boolean);
-        if (!list.includes(SUPER_ADMIN_EMAIL)) {
-          list.unshift(SUPER_ADMIN_EMAIL);
+        if (!list.includes(SUPER_ADMIN_ID)) {
+          list.unshift(SUPER_ADMIN_ID);
         }
         setAdminEmails(Array.from(new Set(list)));
       },
@@ -796,11 +799,75 @@ export default function App() {
     CELL_GROUPS.find((c) => c.id === id)?.name || id;
 
   const normalizeEmail = (email) => (email || '').trim().toLowerCase();
+  const normalizeId = (id) => (id || '').trim().toLowerCase();
+
+  // 회원가입 입력값 실시간 유효성 검사
+  const nameHasInvalidChar =
+    authMode === 'signup' &&
+    authForm.name.length > 0 &&
+    /[^가-힣ㄱ-ㅎㅏ-ㅣ\s]/.test(authForm.name);
+  const birthHasInvalidChar =
+    authMode === 'signup' &&
+    authForm.birthDate.length > 0 &&
+    /[^0-9]/.test(authForm.birthDate);
+  const birthWrongLength =
+    authMode === 'signup' &&
+    authForm.birthDate.length > 0 &&
+    !birthHasInvalidChar &&
+    authForm.birthDate.length !== 6;
+  const userIdHasInvalidChar =
+    authMode === 'signup' &&
+    authForm.userIdInput.length > 0 &&
+    /[^a-zA-Z0-9]/.test(authForm.userIdInput);
+  const userIdTooShort =
+    authMode === 'signup' &&
+    authForm.userIdInput.length > 0 &&
+    !userIdHasInvalidChar &&
+    authForm.userIdInput.length < 4;
+
+  const isSuperAdminAccount = (account) => {
+    if (!account) return false;
+    const idVal = normalizeId(account.loginId || account.userIdInput || '');
+    const emailVal = normalizeEmail(account.email || '');
+    return idVal === normalizeId(SUPER_ADMIN_ID) || emailVal === normalizeId(SUPER_ADMIN_ID);
+  };
 
   const isAdmin =
     currentUser &&
-    (normalizeEmail(currentUser.email) === normalizeEmail(SUPER_ADMIN_EMAIL) ||
-      adminEmails.some((e) => normalizeEmail(e) === normalizeEmail(currentUser.email)));
+    (isSuperAdminAccount(currentUser) ||
+      adminEmails.some((e) => {
+        const key = normalizeId(e);
+        return (
+          key === normalizeId(currentUser.loginId || '') ||
+          key === normalizeEmail(currentUser.email || '')
+        );
+      }));
+
+  // 아이디 중복확인
+  const handleCheckDuplicateId = () => {
+    const raw = authForm.userIdInput.trim();
+    if (!raw) {
+      setIdCheckStatus('invalid');
+      showToast('아이디를 입력해 주세요.');
+      return;
+    }
+    if (/[^a-zA-Z0-9]/.test(raw) || raw.length < 4) {
+      setIdCheckStatus('invalid');
+      showToast('아이디는 4글자 이상 영문 또는 숫자로 입력해 주세요.');
+      return;
+    }
+    const target = normalizeId(raw);
+    const exists = members.some(
+      (m) =>
+        normalizeId(m.loginId || '') === target ||
+        normalizeEmail(m.email || '') === target
+    );
+    if (exists) {
+      setIdCheckStatus('duplicate');
+    } else {
+      setIdCheckStatus('available');
+    }
+  };
 
   // 오늘 이후 날짜 여부 확인
   const isTodayOrFuture = selectedDate >= todayStr;
@@ -1022,8 +1089,10 @@ export default function App() {
       ? members
       : members.filter(
           (m) =>
-            m.name.toLowerCase().includes(q) ||
-            m.email.toLowerCase().includes(q) ||
+            (m.name || '').toLowerCase().includes(q) ||
+            (m.loginId || '').toLowerCase().includes(q) ||
+            (m.email || '').toLowerCase().includes(q) ||
+            (m.birthDate || '').toLowerCase().includes(q) ||
             getCellGroupName(m.cellGroup).toLowerCase().includes(q)
         );
     return list
@@ -1063,16 +1132,23 @@ export default function App() {
 
   // 관리자 명단 정보 연결 (이름 가나다순 정렬)
   const adminList = useMemo(() => {
-    return adminEmails
-      .map((email) => {
+    const list = adminEmails.slice();
+    if (!list.some((e) => normalizeId(e) === normalizeId(SUPER_ADMIN_ID))) {
+      list.unshift(SUPER_ADMIN_ID);
+    }
+    return Array.from(new Set(list))
+      .map((identifier) => {
+        const key = normalizeId(identifier);
         const matched = members.find(
-          (m) => normalizeEmail(m.email) === normalizeEmail(email)
+          (m) =>
+            normalizeId(m.loginId || '') === key ||
+            normalizeEmail(m.email || '') === key
         );
         return {
-          email,
-          name: matched?.name || '미등록 회원',
+          email: identifier,
+          name: matched?.name || (key === normalizeId(SUPER_ADMIN_ID) ? '최고 관리자' : '미등록 회원'),
           cellGroup: matched?.cellGroup || '-',
-          isSuper: normalizeEmail(email) === normalizeEmail(SUPER_ADMIN_EMAIL),
+          isSuper: key === normalizeId(SUPER_ADMIN_ID),
         };
       })
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
@@ -1672,10 +1748,40 @@ export default function App() {
       return;
     }
 
-    const emailTrimmed = authForm.email.trim();
     if (authMode === 'signup') {
-      if (!authForm.name.trim() || !emailTrimmed) {
-        showToast('이름과 이메일을 모두 입력해 주세요.');
+      const nameTrimmed = authForm.name.trim();
+      const birthTrimmed = authForm.birthDate.trim();
+      const idTrimmed = authForm.userIdInput.trim();
+
+      if (!nameTrimmed) {
+        showToast('이름(실명)을 입력해 주세요.');
+        return;
+      }
+      if (/[^가-힣\s]/.test(nameTrimmed)) {
+        showToast('이름은 한글만 입력할 수 있습니다.');
+        return;
+      }
+      if (!birthTrimmed || /[^0-9]/.test(birthTrimmed) || birthTrimmed.length !== 6) {
+        showToast('생년월일은 숫자 6자리로 입력해 주세요. (예: 900101)');
+        return;
+      }
+      if (!idTrimmed || /[^a-zA-Z0-9]/.test(idTrimmed) || idTrimmed.length < 4) {
+        showToast('아이디는 4글자 이상 영문 또는 숫자로 입력해 주세요.');
+        return;
+      }
+      const targetId = normalizeId(idTrimmed);
+      const exists = members.find(
+        (m) =>
+          normalizeId(m.loginId || '') === targetId ||
+          normalizeEmail(m.email || '') === targetId
+      );
+      if (exists) {
+        setIdCheckStatus('duplicate');
+        showToast('이미 가입된 아이디입니다. 다른 아이디를 입력해 주세요.');
+        return;
+      }
+      if (idCheckStatus !== 'available') {
+        showToast('아이디 중복확인을 먼저 눌러 주세요.');
         return;
       }
       if (!authForm.password) {
@@ -1686,18 +1792,17 @@ export default function App() {
         showToast('비밀번호는 4자리 이상 입력해 주세요.');
         return;
       }
-      const exists = members.find(
-        (m) => normalizeEmail(m.email) === normalizeEmail(emailTrimmed)
-      );
-      if (exists) {
-        showToast('이미 가입된 이메일입니다.');
+      if (authForm.password !== authForm.passwordConfirm) {
+        showToast('비밀번호가 일치하지 않습니다.');
         return;
       }
       const newUid = `user-${Date.now()}`;
       const newUser = {
         uid: newUid,
-        name: authForm.name.trim(),
-        email: emailTrimmed,
+        name: nameTrimmed,
+        birthDate: birthTrimmed,
+        loginId: idTrimmed,
+        email: idTrimmed,
         password: authForm.password,
         cellGroup: authForm.cellGroup,
       };
@@ -1707,6 +1812,7 @@ export default function App() {
           newUser
         );
         setCurrentUser(newUser);
+        setIdCheckStatus(null);
         setActiveTab('today');
         showToast('회원가입이 완료되었습니다.');
       } catch (err) {
@@ -1714,11 +1820,22 @@ export default function App() {
         showToast(`회원가입 오류: ${err?.code || err?.message || '알 수 없는 오류'}`);
       }
     } else {
+      const loginKey = normalizeId(authForm.userIdInput || authForm.email);
+      if (!loginKey) {
+        showToast('아이디를 입력해 주세요.');
+        return;
+      }
       const found = members.find(
-        (m) => normalizeEmail(m.email) === normalizeEmail(emailTrimmed)
+        (m) =>
+          normalizeId(m.loginId || '') === loginKey ||
+          normalizeEmail(m.email || '') === loginKey
       );
       if (!found) {
-        showToast('등록되지 않은 이메일입니다. 회원가입을 진행해 주세요.');
+        showToast('등록되지 않은 아이디입니다. 회원가입을 진행해 주세요.');
+        return;
+      }
+      if (found.password && authForm.password !== found.password) {
+        showToast('비밀번호가 일치하지 않습니다.');
         return;
       }
       setCurrentUser(found);
@@ -1745,7 +1862,7 @@ export default function App() {
       await deleteDoc(
         doc(db, 'artifacts', appId, 'public', 'data', 'members', uid)
       );
-      if (email !== SUPER_ADMIN_EMAIL && adminEmails.includes(email)) {
+      if (normalizeId(email) !== normalizeId(SUPER_ADMIN_ID) && adminEmails.includes(email)) {
         await deleteDoc(
           doc(
             db,
@@ -1846,7 +1963,7 @@ export default function App() {
     }
   };
 
-  // 내 정보 관리 모달 열기 (먼저 비밀번호 확인 단계)
+  // 내 정보 관리 모달 열기 (비밀번호 확인 없이 바로 수정)
   const openProfileModal = () => {
     if (!currentUser) return;
     setProfileForm({
@@ -1857,7 +1974,7 @@ export default function App() {
       newPasswordConfirm: '',
     });
     setProfilePasswordCheck('');
-    setProfileVerified(!currentUser.password);
+    setProfileVerified(true);
     setShowProfileModal(true);
   };
 
@@ -1885,7 +2002,7 @@ export default function App() {
     const nextPasswordConfirm = profileForm.newPasswordConfirm;
 
     if (!trimmedName || !trimmedEmail) {
-      showToast('이름과 이메일을 모두 입력해 주세요.');
+      showToast('이름과 아이디를 모두 입력해 주세요.');
       return;
     }
 
@@ -1904,7 +2021,7 @@ export default function App() {
       (m) => m.uid !== currentUser.uid && m.email === trimmedEmail
     );
     if (emailTaken) {
-      showToast('이미 사용 중인 이메일입니다.');
+      showToast('이미 사용 중인 아이디입니다.');
       return;
     }
 
@@ -2002,7 +2119,7 @@ export default function App() {
   // 관리자: 권한 해제
   const handleRemoveAdmin = async (email) => {
     if (!firebaseUser) return;
-    if (email === SUPER_ADMIN_EMAIL) {
+    if (normalizeId(email) === normalizeId(SUPER_ADMIN_ID)) {
       showToast('최고 관리자는 해제할 수 없습니다.');
       return;
     }
@@ -2144,33 +2261,118 @@ export default function App() {
 
             <form onSubmit={handleAuthSubmit} className="space-y-4">
               {authMode === 'signup' && (
-                <div>
-                  <label className="block text-sm font-medium mb-1">
-                    이름(실명)
-                  </label>
-                  <input
-                    type="text"
-                    value={authForm.name}
-                    onChange={(e) =>
-                      setAuthForm({ ...authForm, name: e.target.value })
-                    }
-                    placeholder="성함을 입력해 주세요"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DED8CE] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                  />
-                </div>
+                <>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">
+                      이름(실명)
+                    </label>
+                    <input
+                      type="text"
+                      value={authForm.name}
+                      onChange={(e) =>
+                        setAuthForm({ ...authForm, name: e.target.value })
+                      }
+                      placeholder="한글 이름을 입력해 주세요"
+                      className={`w-full px-3.5 py-2.5 rounded-xl border focus:outline-none focus:ring-2 ${
+                        nameHasInvalidChar
+                          ? 'border-red-400 focus:ring-red-400'
+                          : 'border-[#DED8CE] focus:ring-[#C49A45]'
+                      }`}
+                    />
+                    {nameHasInvalidChar && (
+                      <p className="mt-1.5 text-xs font-medium text-red-600">
+                        이름은 한글만 입력할 수 있습니다. (영문·숫자·기호 사용 불가)
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-1">
+                      생년월일(6자리)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={authForm.birthDate}
+                      onChange={(e) =>
+                        setAuthForm({ ...authForm, birthDate: e.target.value })
+                      }
+                      placeholder="예: 900101 (숫자 6자리만 입력)"
+                      className={`w-full px-3.5 py-2.5 rounded-xl border focus:outline-none focus:ring-2 ${
+                        birthHasInvalidChar || birthWrongLength
+                          ? 'border-red-400 focus:ring-red-400'
+                          : 'border-[#DED8CE] focus:ring-[#C49A45]'
+                      }`}
+                    />
+                    {birthHasInvalidChar && (
+                      <p className="mt-1.5 text-xs font-medium text-red-600">
+                        점(.), 언더바(_) 등 기호 없이 숫자만 입력해 주세요.
+                      </p>
+                    )}
+                    {!birthHasInvalidChar && birthWrongLength && (
+                      <p className="mt-1.5 text-xs font-medium text-red-600">
+                        생년월일은 숫자 6자리로 입력해 주세요. (예: 900101)
+                      </p>
+                    )}
+                  </div>
+                </>
               )}
 
             <div>
-              <label className="block text-sm font-medium mb-1">이메일</label>
-              <input
-                type="email"
-                value={authForm.email}
-                onChange={(e) =>
-                  setAuthForm({ ...authForm, email: e.target.value })
-                }
-                placeholder="이메일을 입력해 주세요"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#DED8CE] focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-              />
+              <label className="block text-sm font-medium mb-1">아이디</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={authForm.userIdInput}
+                  onChange={(e) => {
+                    setAuthForm({ ...authForm, userIdInput: e.target.value });
+                    if (authMode === 'signup') setIdCheckStatus(null);
+                  }}
+                  placeholder={
+                    authMode === 'signup'
+                      ? '4자 이상 영문/숫자 아이디'
+                      : '아이디를 입력해 주세요'
+                  }
+                  className={`flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border focus:outline-none focus:ring-2 ${
+                    authMode === 'signup' &&
+                    (userIdHasInvalidChar ||
+                      userIdTooShort ||
+                      idCheckStatus === 'duplicate')
+                      ? 'border-red-400 focus:ring-red-400'
+                      : 'border-[#DED8CE] focus:ring-[#C49A45]'
+                  }`}
+                />
+                {authMode === 'signup' && (
+                  <button
+                    type="button"
+                    onClick={handleCheckDuplicateId}
+                    className="px-3.5 py-2.5 rounded-xl bg-[#F4F1EA] hover:bg-[#EAE4D8] border border-[#DED8CE] text-xs font-bold text-[#262320] whitespace-nowrap shrink-0 transition"
+                  >
+                    중복확인
+                  </button>
+                )}
+              </div>
+              {authMode === 'signup' && userIdHasInvalidChar && (
+                <p className="mt-1.5 text-xs font-medium text-red-600">
+                  아이디는 영어 또는 숫자만 사용할 수 있습니다.
+                </p>
+              )}
+              {authMode === 'signup' && !userIdHasInvalidChar && userIdTooShort && (
+                <p className="mt-1.5 text-xs font-medium text-red-600">
+                  아이디는 4글자 이상 입력해 주세요.
+                </p>
+              )}
+              {authMode === 'signup' && idCheckStatus === 'duplicate' && (
+                <p className="mt-1.5 text-xs font-medium text-red-600">
+                  이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.
+                </p>
+              )}
+              {authMode === 'signup' && idCheckStatus === 'available' && (
+                <p className="mt-1.5 text-xs font-medium text-[#059669]">
+                  사용 가능한 아이디입니다.
+                </p>
+              )}
             </div>
 
             <div>
@@ -4211,7 +4413,7 @@ export default function App() {
                     type="text"
                     value={memberSearch}
                     onChange={(e) => setMemberSearch(e.target.value)}
-                    placeholder="이름, 이메일, 속교회 검색..."
+                    placeholder="이름, 아이디, 생년월일, 속교회 검색..."
                     className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                   />
                 </div>
@@ -4234,7 +4436,7 @@ export default function App() {
                             </span>
                           </p>
                           <p className="text-xs text-[#8E8478] truncate">
-                            {m.email}
+                            아이디: {m.loginId || m.email || '-'} · 생년월일: {m.birthDate || '-'}
                           </p>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
@@ -4246,7 +4448,7 @@ export default function App() {
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
-                          {m.email !== SUPER_ADMIN_EMAIL && (
+                          {!isSuperAdminAccount(m) && (
                             <button
                               type="button"
                               onClick={() => setMemberToDelete(m)}
@@ -4286,7 +4488,7 @@ export default function App() {
                                   {m.name}
                                 </p>
                                 <p className="text-xs text-[#8E8478] truncate">
-                                  {m.email}
+                                  아이디: {m.loginId || m.email || '-'} · 생년월일: {m.birthDate || '-'}
                                 </p>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
@@ -4298,7 +4500,7 @@ export default function App() {
                                 >
                                   <Pencil className="w-4 h-4" />
                                 </button>
-                                {m.email !== SUPER_ADMIN_EMAIL && (
+                                {!isSuperAdminAccount(m) && (
                                   <button
                                     type="button"
                                     onClick={() => setMemberToDelete(m)}
@@ -4712,15 +4914,15 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                    이메일
+                    아이디
                   </label>
                   <input
-                    type="email"
+                    type="text"
                     value={profileForm.email}
                     onChange={(e) =>
                       setProfileForm({ ...profileForm, email: e.target.value })
                     }
-                    placeholder="이메일을 입력해 주세요"
+                    placeholder="아이디를 입력해 주세요"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                   />
                 </div>
