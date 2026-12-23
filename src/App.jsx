@@ -521,6 +521,53 @@ const renderIcon = (IconOrElement, className) => {
 export default function App() {
   const todayStr = getTodayStr();
 
+  // 삼성 인터넷·크롬·사파리에서 홈 화면 추가 시 앱 이름이 '나돌묵'으로만 표시되도록 메타 정보 및 manifest 설정
+  useEffect(() => {
+    document.title = '나돌묵';
+
+    const setMetaTag = (name, content) => {
+      let meta = document.querySelector(`meta[name="${name}"]`);
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.setAttribute('name', name);
+        document.head.appendChild(meta);
+      }
+      meta.setAttribute('content', content);
+    };
+
+    setMetaTag('application-name', '나돌묵');
+    setMetaTag('apple-mobile-web-app-title', '나돌묵');
+
+    // 동적 manifest.json 연결 (기존 정적 manifest가 없을 경우를 대비)
+    const manifestObj = {
+      name: '나돌묵',
+      short_name: '나돌묵',
+      start_url: '/',
+      display: 'standalone',
+      background_color: '#2C1742',
+      theme_color: '#2C1742',
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifestObj)], {
+      type: 'application/json',
+    });
+    const manifestUrl = URL.createObjectURL(manifestBlob);
+    let link = document.querySelector('link[rel="manifest"]');
+    const isCreated = !link;
+    if (!link) {
+      link = document.createElement('link');
+      link.setAttribute('rel', 'manifest');
+      link.setAttribute('href', manifestUrl);
+      document.head.appendChild(link);
+    }
+
+    return () => {
+      URL.revokeObjectURL(manifestUrl);
+      if (isCreated && link.parentNode) {
+        link.parentNode.removeChild(link);
+      }
+    };
+  }, []);
+
   // 앱 구동 시 스플래시 애니메이션 상태
   const [showSplash, setShowSplash] = useState(true);
   const [splashFading, setSplashFading] = useState(false);
