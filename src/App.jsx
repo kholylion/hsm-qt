@@ -749,6 +749,7 @@ export default function App() {
 
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const dateInputRef = useRef(null);
+  const communityDateInputRef = useRef(null);
   const dailyDateInputRef = useRef(null);
   const monthlyMonthInputRef = useRef(null);
   const personalMonthInputRef = useRef(null);
@@ -2804,17 +2805,28 @@ export default function App() {
                 </button>
                 <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
                   <div
-                    className="relative flex-1 min-w-0 bg-[#FAF9F6] border border-[#E5DFD5] rounded-2xl px-3 py-2 flex items-center justify-center gap-1.5 hover:bg-[#F4F1EA] transition cursor-pointer"
+                    onClick={() => handleOpenMonthPicker(communityDateInputRef)}
+                    className="relative flex-1 min-w-0 bg-[#FAF9F6] border border-[#E5DFD5] rounded-2xl px-3 py-2 flex items-center justify-center hover:bg-[#F4F1EA] transition cursor-pointer"
                     title="클릭하여 날짜 선택"
                   >
                     <span className="text-sm font-semibold text-[#262320] pointer-events-none whitespace-nowrap">
                       {formatKoreanDate(communityDate)}
                     </span>
-                    <Calendar className="w-4 h-4 text-[#C49A45] pointer-events-none shrink-0" />
+                    <Calendar className="w-4 h-4 text-[#C49A45] pointer-events-none shrink-0 absolute right-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      ref={communityDateInputRef}
                       type="date"
                       value={communityDate}
                       max={todayStr}
+                      onClick={(e) => {
+                        if (typeof e.currentTarget.showPicker === 'function') {
+                          try {
+                            e.currentTarget.showPicker();
+                          } catch {
+                            // ignore
+                          }
+                        }
+                      }}
                       onChange={(e) => {
                         const nextVal = e.target.value || todayStr;
                         if (nextVal > todayStr) {
