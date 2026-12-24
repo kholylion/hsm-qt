@@ -787,13 +787,13 @@ export default function App() {
         snap.docs.forEach((d) => {
           dbMap.set(d.id, { ...d.data(), id: d.id });
         });
-        // 기본 공지사항을 유지하되, Firestore에 수정본이 있으면 수정본으로 덮어쓰기
+        // 기본 공지사항을 유지하되, Firestore에 수정본이 있으면 수정본으로 덮어쓰고 삭제 표시(deleted: true)된 항목은 제외
         const mergedDefaults = DEFAULT_NOTICES.map((def) =>
           dbMap.has(def.id) ? dbMap.get(def.id) : def
-        );
+        ).filter((n) => !n.deleted);
         const defaultIds = new Set(DEFAULT_NOTICES.map((def) => def.id));
         const customNotices = Array.from(dbMap.values()).filter(
-          (n) => !defaultIds.has(n.id)
+          (n) => !defaultIds.has(n.id) && !n.deleted
         );
         const mergedList = [...customNotices, ...mergedDefaults].sort((a, b) =>
           (a.createdAt || 0) < (b.createdAt || 0) ? 1 : -1
@@ -2399,9 +2399,22 @@ export default function App() {
   const handleDeleteNotice = async (id) => {
     if (!firebaseUser) return;
     if (String(id).startsWith('default-notice-')) {
-      setNotices((prev) => prev.filter((n) => n.id !== id));
-      if (expandedNoticeId === id) setExpandedNoticeId(null);
-      showToast('기본 공지사항이 화면에서 숨겨졌습니다.');
+      try {
+        await setDoc(
+          doc(db, 'artifacts', appId, 'public', 'data', 'notices', id),
+          {
+            id,
+            deleted: true,
+            updatedAt: Date.now(),
+          }
+        );
+        setNotices((prev) => prev.filter((n) => n.id !== id));
+        if (expandedNoticeId === id) setExpandedNoticeId(null);
+        showToast('공지사항이 삭제되었습니다.');
+      } catch (err) {
+        console.error(err);
+        showToast('공지사항 삭제 중 오류가 발생했습니다.');
+      }
       return;
     }
     try {
