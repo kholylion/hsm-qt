@@ -73,16 +73,15 @@ const db = firebaseApp ? getFirestore(firebaseApp) : null;
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
 
 /**
- * 업로드한 이미지를 중앙 기준 정사각형으로 자른 뒤
- * 320x320px JPEG(품질 75%) Data URL로 자동 압축합니다.
+ * 업로드된 이미지를 중앙 정사각형으로 크롭하고
+ * 320x320px JPEG(품질 75%) 데이터 URL로 자동 압축합니다.
  */
 const compressImageToSquareJpeg = (file, size = 320, quality = 0.75) => {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
-      reject(new Error('이미지 파일만 첨부할 수 있습니다.'));
+      reject(new Error('이미지 파일만 업로드할 수 있습니다.'));
       return;
     }
-
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
@@ -92,41 +91,30 @@ const compressImageToSquareJpeg = (file, size = 320, quality = 0.75) => {
           canvas.width = size;
           canvas.height = size;
           const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            reject(new Error('이미지 처리 컨텍스트를 생성할 수 없습니다.'));
-            return;
-          }
-
-          // 투명 배경(PNG 등)이 검게 보이지 않도록 흰색 배경 채움
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, size, size);
-
-          // 중앙 기준 정사각형 크롭 계산
+          // 중앙 기준 정사각형 영역 계산
           const minSide = Math.min(img.width, img.height);
           const sx = (img.width - minSide) / 2;
           const sy = (img.height - minSide) / 2;
-
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
+          // 투명 배경(PNG 등) 대비 흰색 배경 채우기
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, size, size);
           ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
-          resolve(compressedDataUrl);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve(dataUrl);
         } catch (err) {
           reject(err);
         }
       };
       img.onerror = () => reject(new Error('이미지를 불러올 수 없습니다.'));
-      img.src = event.target?.result;
+      img.src = event.target.result;
     };
-    reader.onerror = () => reject(new Error('파일을 읽는 중 오류가 발생했습니다.'));
+    reader.onerror = () => reject(new Error('파일을 읽을 수 없습니다.'));
     reader.readAsDataURL(file);
   });
 };
 
 /**
  * 앱 시작 시 표시되는 '나돌묵' 스플래시 화면 컴포넌트
- * 보라색 배경 위 펼쳐진 성경, 퍼지는 물결, 떠오르는 황금 십자가와 반짝이는 별빛 애니메이션을 재생합니다.
  */
 function NadolmukSplash({ fading }) {
   return (
@@ -158,10 +146,6 @@ function NadolmukSplash({ fading }) {
           0% { transform: scale(0.5); opacity: 0.85; }
           100% { transform: scale(1.6); opacity: 0; }
         }
-        @keyframes nadol-twinkle {
-          0%, 100% { opacity: 0.25; transform: scale(0.75); }
-          50% { opacity: 1; transform: scale(1.2); }
-        }
         @keyframes nadol-spark-spread {
           0% {
             opacity: 0;
@@ -185,9 +169,7 @@ function NadolmukSplash({ fading }) {
         }
       `}</style>
 
-      {/* 성경 + 물결 + 십자가 + 별빛 일러스트 */}
       <div className="relative w-64 h-64 flex items-center justify-center">
-        {/* 은은한 배경 후광 */}
         <div
           className="absolute w-44 h-44 rounded-full pointer-events-none"
           style={{
@@ -212,26 +194,18 @@ function NadolmukSplash({ fading }) {
               <stop offset="0%" stopColor="#FFF9EB" />
               <stop offset="100%" stopColor="#E8D2A2" />
             </linearGradient>
-            {/* 십자가 하단이 성경(물 표면 y=130) 아래에서 자연스럽게 솟아오르도록 클리핑 */}
             <clipPath id="crossWaterClip">
               <rect x="0" y="-40" width="240" height="170" />
             </clipPath>
-            {/* 찬란한 빛무리(글로우) 그라데이션 */}
             <radialGradient id="radiantLight" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
               <stop offset="35%" stopColor="#FFF0B8" stopOpacity="0.9" />
               <stop offset="70%" stopColor="#F5C76B" stopOpacity="0.35" />
               <stop offset="100%" stopColor="#F5C76B" stopOpacity="0" />
             </radialGradient>
-            {/* 빛줄기(스타버스트) 중심용 소프트 글로우 */}
-            <filter id="flareBlur" x="-50%" y="-50%" width="200%" height="200%">
-              <feGaussianBlur stdDeviation="0.6" />
-            </filter>
           </defs>
 
-          {/* 1) 펼쳐진 성경 (0.0s 시작) */}
           <g style={{ animation: 'nadol-book-in 0.8s ease-out forwards' }}>
-            {/* 책 표지(바깥 테두리) */}
             <path
               d="M28 168 L54 114 Q86 105 120 120 Q154 105 186 114 L212 168 Q166 158 120 176 Q74 158 28 168 Z"
               fill="#4B2E66"
@@ -239,30 +213,21 @@ function NadolmukSplash({ fading }) {
               strokeWidth="1.5"
               strokeOpacity="0.6"
             />
-            {/* 왼쪽 페이지 */}
             <path
               d="M38 160 L60 112 Q89 102 120 118 L120 166 Q80 148 38 160 Z"
               fill="url(#splashPage)"
             />
-            {/* 오른쪽 페이지 */}
             <path
               d="M202 160 L180 112 Q151 102 120 118 L120 166 Q160 148 202 160 Z"
               fill="url(#splashPage)"
             />
-            {/* 중앙 제본선 */}
-            <path
-              d="M120 118 L120 168"
-              stroke="#C9A563"
-              strokeWidth="1.5"
-            />
-            {/* 페이지 하단 두께 표현 */}
+            <path d="M120 118 L120 168" stroke="#C9A563" strokeWidth="1.5" />
             <path
               d="M36 162 Q78 150 120 168 Q162 150 204 162 L202 166 Q162 154 120 172 Q78 154 38 166 Z"
               fill="#D4B77A"
             />
           </g>
 
-          {/* 성경 위에서 잔잔히 퍼지는 황금 물결 (1번 성경책이 나타난 뒤 1.0s 이후 시작) */}
           <g transform="translate(120, 128)">
             <ellipse
               cx="0"
@@ -286,7 +251,6 @@ function NadolmukSplash({ fading }) {
             />
           </g>
 
-          {/* 3) 성경 위에서 십자가 주변으로 퍼지는 찬란한 빛줄기(스타버스트)들 (십자가 상승 후 1.8s부터 시작) */}
           {[
             { tx: 46, ty: 44, s: 1.05, ts: 1.2, d: '1.8s' },
             { tx: 194, ty: 38, s: 1.15, ts: 1.25, d: '1.95s' },
@@ -314,9 +278,7 @@ function NadolmukSplash({ fading }) {
               }}
             >
               <g transform={`scale(${light.s})`}>
-                {/* 은은한 중심 광채 */}
                 <circle cx="0" cy="0" r="6" fill="url(#radiantLight)" />
-                {/* 깔끔한 5각 별(★) */}
                 <path
                   d="M0 -8 L2.3 -2.5 L8 -2 L3.7 1.8 L5 7.5 L0 4.3 L-5 7.5 L-3.7 1.8 L-8 -2 L-2.3 -2.5 Z"
                   fill="#FFF8DF"
@@ -325,7 +287,6 @@ function NadolmukSplash({ fading }) {
             </g>
           ))}
 
-          {/* 2) 말씀(물) 속에서 아래→위로 솟아오르는 황금 십자가 (물결이 퍼진 뒤 1.1s 시작) */}
           <g clipPath="url(#crossWaterClip)">
             <g
               style={{
@@ -343,7 +304,6 @@ function NadolmukSplash({ fading }) {
         </svg>
       </div>
 
-      {/* 타이틀 텍스트 (성경책에 더 가깝게 배치) */}
       <div
         className="text-center -mt-10 space-y-1.5 relative z-20"
         style={{ animation: 'nadol-text-in 0.8s ease-out 0.6s both' }}
@@ -441,7 +401,7 @@ function ChurchLogo({ className = 'w-7 h-7' }) {
   );
 }
 
-// 소속 속교회 목록 (1속교회~12속교회, 청년교회, 청소년교회(고), 청소년교회(중), 출석 교인, 교역자, 피택자)
+// 소속 속교회 목록
 const CELL_GROUPS = [
   { id: 'cell-1', name: '1속교회' },
   { id: 'cell-2', name: '2속교회' },
@@ -465,7 +425,6 @@ const CELL_GROUPS = [
 
 const SUPER_ADMIN_ID = 'holylion';
 
-// 기본 제공 기초 공지사항 (앱 사용 안내)
 const DEFAULT_NOTICES = [
   {
     id: 'default-notice-1',
@@ -555,7 +514,6 @@ const formatKoreanDate = (dateStr) => {
   return `${dt.getFullYear()}년 ${dt.getMonth() + 1}월 ${dt.getDate()}일 (${dayNames[dt.getDay()]})`;
 };
 
-// 유튜브 일반/공유/쇼츠/라이브/임베드 링크에서 11자리 영상 ID를 안전하게 추출
 const extractYoutubeId = (url) => {
   if (!url) return '';
   const trimmed = url.trim();
@@ -576,7 +534,6 @@ const extractYoutubeId = (url) => {
   return '';
 };
 
-// embed URL에서 원본 시청 링크 추출
 const toYoutubeWatchUrl = (url) => {
   const id = extractYoutubeId(url);
   if (id) {
@@ -585,7 +542,6 @@ const toYoutubeWatchUrl = (url) => {
   return url || '';
 };
 
-// 유튜브 영상의 본래 제목을 자동으로 가져오는 함수 (oEmbed/noembed)
 const fetchYoutubeTitle = async (url) => {
   const watchUrl = toYoutubeWatchUrl(url);
   if (!watchUrl) return '';
@@ -601,7 +557,6 @@ const fetchYoutubeTitle = async (url) => {
   }
 };
 
-// 공감 버튼 설정 (아멘, 은혜, 감사, 찬양)
 const REACTION_BUTTONS = [
   {
     key: 'amen',
@@ -629,7 +584,6 @@ const REACTION_BUTTONS = [
   },
 ];
 
-// 안전한 아이콘 렌더링 헬퍼 (컴포넌트/JSX 엘리먼트 모두 호환)
 const renderIcon = (IconOrElement, className) => {
   if (!IconOrElement) return null;
   if (React.isValidElement(IconOrElement)) {
@@ -642,7 +596,6 @@ const renderIcon = (IconOrElement, className) => {
 export default function App() {
   const todayStr = getTodayStr();
 
-  // 삼성 인터넷·크롬·사파리에서 홈 화면 추가 시 앱 이름이 '나돌묵'으로만 표시되도록 메타 정보 및 manifest 설정
   useEffect(() => {
     document.title = '나돌묵';
 
@@ -659,7 +612,6 @@ export default function App() {
     setMetaTag('application-name', '나돌묵');
     setMetaTag('apple-mobile-web-app-title', '나돌묵');
 
-    // 동적 manifest.json 연결 (기존 정적 manifest가 없을 경우를 대비)
     const manifestObj = {
       name: '나돌묵',
       short_name: '나돌묵',
@@ -689,7 +641,6 @@ export default function App() {
     };
   }, []);
 
-  // 앱 구동 시 스플래시 애니메이션 상태
   const [showSplash, setShowSplash] = useState(true);
   const [splashFading, setSplashFading] = useState(false);
 
@@ -702,11 +653,9 @@ export default function App() {
     };
   }, []);
 
-  // Firebase Auth 사용자 상태
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [authError, setAuthError] = useState('');
 
-  // 로그인/회원가입 상태 (앱 내부 성도 계정)
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem('nadolmuk_current_user');
@@ -726,30 +675,25 @@ export default function App() {
     cellGroup: 'cell-1',
     photoUrl: '',
   });
-  const [idCheckStatus, setIdCheckStatus] = useState(null); // null | 'available' | 'duplicate' | 'invalid'
+  const [idCheckStatus, setIdCheckStatus] = useState(null);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
-  const signupPhotoInputRef = useRef(null);
-  const profilePhotoInputRef = useRef(null);
 
-  // 프로필 사진 확대 보기 팝업 상태
-  const [zoomedProfile, setZoomedProfile] = useState(null); // { src: string, name: string } | null
-
-  // 내비게이션 탭 상태
   const [activeTab, setActiveTab] = useState('today');
-  const [adminSubTab, setAdminSubTab] = useState('videos'); // 'videos' | 'stats' | 'members' | 'admins'
-  const [statsMode, setStatsMode] = useState('daily'); // 'daily' | 'monthly' | 'personal'
+  const [adminSubTab, setAdminSubTab] = useState('videos');
+  const [statsMode, setStatsMode] = useState('daily');
   const [statsDate, setStatsDate] = useState(todayStr);
   const [statsMonth, setStatsMonth] = useState(todayStr.slice(0, 7));
   const [selectedStatsCell, setSelectedStatsCell] = useState(null);
   const [highlightedLineCell, setHighlightedLineCell] = useState(null);
   const [personalSearch, setPersonalSearch] = useState('');
-  const [personalSortMode, setPersonalSortMode] = useState('name'); // 'name' | 'cell'
+  const [personalSortMode, setPersonalSortMode] = useState('name');
   const [selectedPersonalUserId, setSelectedPersonalUserId] = useState(null);
   const [exportStartDate, setExportStartDate] = useState(`${todayStr.slice(0, 7)}-01`);
   const [exportEndDate, setExportEndDate] = useState(todayStr);
 
   // 데이터 상태 (Firestore 실시간 연동)
   const [members, setMembers] = useState([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
   const [adminEmails, setAdminEmails] = useState([SUPER_ADMIN_ID]);
   const [devotions, setDevotions] = useState([]);
   const [meditations, setMeditations] = useState([]);
@@ -763,7 +707,9 @@ export default function App() {
   const [adminNoticePage, setAdminNoticePage] = useState(1);
   const NOTICES_PER_PAGE = 5;
 
-  // 1) Firebase 인증 초기화 및 상태 감지
+  // 프로필 사진 확대 보기 팝업 상태
+  const [popupPhoto, setPopupPhoto] = useState(null); // { url, name }
+
   useEffect(() => {
     if (!auth) {
       setAuthError('Firebase 설정이 연결되지 않았습니다.');
@@ -790,7 +736,6 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // 2) Firestore 공용 데이터 실시간 구독 (모든 기기 동일 데이터 동기화)
   useEffect(() => {
     if (!firebaseUser || !db) return;
 
@@ -805,6 +750,7 @@ export default function App() {
       (snap) => {
         const list = snap.docs.map((d) => ({ ...d.data(), uid: d.id }));
         setMembers(list);
+        setMembersLoaded(true);
       },
       (err) => console.error('members snapshot error:', err)
     );
@@ -848,7 +794,6 @@ export default function App() {
         snap.docs.forEach((d) => {
           dbMap.set(d.id, { ...d.data(), id: d.id });
         });
-        // 기본 공지사항을 유지하되, Firestore에 수정본이 있으면 수정본으로 덮어쓰고 삭제 표시(deleted: true)된 항목은 제외
         const mergedDefaults = DEFAULT_NOTICES.map((def) =>
           dbMap.has(def.id) ? dbMap.get(def.id) : def
         ).filter((n) => !n.deleted);
@@ -873,7 +818,6 @@ export default function App() {
     };
   }, [firebaseUser]);
 
-  // currentUser 변경 시 localStorage에 자동 저장하여 새로고침/재접속 시에도 로그인 유지
   useEffect(() => {
     try {
       if (currentUser) {
@@ -886,24 +830,33 @@ export default function App() {
     }
   }, [currentUser]);
 
-  // 현재 로그인한 회원 정보가 DB에서 변경되면 자동 반영
+  // 현재 로그인한 회원 정보가 DB에서 변경되면 자동 반영, 삭제된 계정이면 즉시 로그아웃
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !membersLoaded) return;
     const latest = members.find((m) => m.uid === currentUser.uid);
+    if (!latest) {
+      setCurrentUser(null);
+      try {
+        localStorage.removeItem('nadolmuk_current_user');
+      } catch {
+        // ignore storage errors
+      }
+      showToast('삭제되었거나 존재하지 않는 계정입니다. 다시 로그인해 주세요.');
+      return;
+    }
     if (
-      latest &&
-      (latest.name !== currentUser.name ||
-        latest.email !== currentUser.email ||
-        latest.cellGroup !== currentUser.cellGroup ||
-        (latest.photoUrl || '') !== (currentUser.photoUrl || ''))
+      latest.name !== currentUser.name ||
+      latest.email !== currentUser.email ||
+      latest.cellGroup !== currentUser.cellGroup ||
+      (latest.photoUrl || '') !== (currentUser.photoUrl || '')
     ) {
       setCurrentUser(latest);
     }
-  }, [members, currentUser]);
+  }, [members, membersLoaded, currentUser]);
 
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [memberSearch, setMemberSearch] = useState('');
-  const [memberSortMode, setMemberSortMode] = useState('name'); // 'name' | 'cell'
+  const [memberSortMode, setMemberSortMode] = useState('name');
   const [newDevotion, setNewDevotion] = useState({
     date: todayStr,
     videoUrl: '',
@@ -927,14 +880,13 @@ export default function App() {
   const [cellFilter, setCellFilter] = useState('all');
   const [communityDate, setCommunityDate] = useState(todayStr);
 
-  // 묵상 수정 상태
   const [editingId, setEditingId] = useState(null);
   const [editingContent, setEditingContent] = useState('');
   const [editingPublic, setEditingPublic] = useState(true);
 
-  // 모달 & 토스트 상태
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showDeleteEmailMembersModal, setShowDeleteEmailMembersModal] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState(null);
   const [memberToEdit, setMemberToEdit] = useState(null);
   const [editMemberForm, setEditMemberForm] = useState({
@@ -956,18 +908,6 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [currentTime, setCurrentTime] = useState(() => Date.now());
 
-  // 성도 UID -> 프로필 사진 매핑 (기존 묵상 글에도 최신 사진이 반영되도록 함)
-  const memberPhotoMap = useMemo(() => {
-    const map = new Map();
-    members.forEach((m) => {
-      if (m.uid && m.photoUrl) {
-        map.set(m.uid, m.photoUrl);
-      }
-    });
-    return map;
-  }, [members]);
-
-  // 1분마다 현재 시각을 갱신하여 새벽 6시에 자동으로 영상이 교체되도록 함
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentTime(Date.now());
@@ -975,7 +915,6 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // 해당 날짜의 영상이 새벽 6시에 오픈되었는지 여부 확인
   const isDevotionOpened = (dateStr) => {
     const openTime = new Date(`${dateStr}T06:00:00`).getTime();
     return currentTime >= openTime;
@@ -986,15 +925,15 @@ export default function App() {
     setTimeout(() => setToast(''), 3000);
   };
 
-  // 회원가입 프로필 사진 첨부 및 320x320 JPEG(75%) 자동 압축
-  const handleSignupPhotoChange = async (e) => {
+  // 프로필 사진 파일 선택 및 자동 압축 핸들러 (320x320 JPEG 75%)
+  const handleSelectPhoto = async (e, targetFormSetter) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setIsCompressingPhoto(true);
     try {
-      const compressed = await compressImageToSquareJpeg(file, 320, 0.75);
-      setAuthForm((prev) => ({ ...prev, photoUrl: compressed }));
-      showToast('프로필 사진이 320×320으로 자동 압축되었습니다.');
+      const compressedDataUrl = await compressImageToSquareJpeg(file, 320, 0.75);
+      targetFormSetter((prev) => ({ ...prev, photoUrl: compressedDataUrl }));
+      showToast('프로필 사진이 320×320으로 압축되어 첨부되었습니다.');
     } catch (err) {
       console.error(err);
       showToast(err?.message || '사진 처리 중 오류가 발생했습니다.');
@@ -1004,25 +943,6 @@ export default function App() {
     }
   };
 
-  // 내 정보 관리 프로필 사진 첨부 및 320x320 JPEG(75%) 자동 압축
-  const handleProfilePhotoChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setIsCompressingPhoto(true);
-    try {
-      const compressed = await compressImageToSquareJpeg(file, 320, 0.75);
-      setProfileForm((prev) => ({ ...prev, photoUrl: compressed }));
-      showToast('프로필 사진이 320×320으로 자동 압축되었습니다.');
-    } catch (err) {
-      console.error(err);
-      showToast(err?.message || '사진 처리 중 오류가 발생했습니다.');
-    } finally {
-      setIsCompressingPhoto(false);
-      e.target.value = '';
-    }
-  };
-
-  // 앱 주소 공유하기 (모바일: 공유 시트, PC/미지원: 클립보드 복사)
   const handleShareApp = async () => {
     const shareUrl = window.location.href || 'https://hsm-qt.vercel.app/';
     const shareData = {
@@ -1060,7 +980,6 @@ export default function App() {
   const normalizeEmail = (email) => (email || '').trim().toLowerCase();
   const normalizeId = (id) => (id || '').trim().toLowerCase();
 
-  // 회원가입 입력값 실시간 유효성 검사
   const nameHasInvalidChar =
     authMode === 'signup' &&
     authForm.name.length > 0 &&
@@ -1102,7 +1021,6 @@ export default function App() {
         );
       }));
 
-  // 아이디 중복확인
   const handleCheckDuplicateId = () => {
     const raw = authForm.userIdInput.trim();
     if (!raw) {
@@ -1128,15 +1046,12 @@ export default function App() {
     }
   };
 
-  // 오늘 이후 날짜 여부 확인
   const isTodayOrFuture = selectedDate >= todayStr;
 
-  // 선택한 날짜가 주일(일요일)인지 여부 확인
   const isSundaySelected = useMemo(() => {
     return new Date(`${selectedDate}T00:00:00`).getDay() === 0;
   }, [selectedDate]);
 
-  // 날짜 이동 핸들러 (미래 날짜로 이동 불가)
   const shiftSelectedDate = (days) => {
     const base = new Date(`${selectedDate}T00:00:00`);
     base.setDate(base.getDate() + days);
@@ -1151,7 +1066,6 @@ export default function App() {
     setSelectedDate(nextDate);
   };
 
-  // 속교회 나눔 날짜 이동 핸들러 (미래 날짜로 이동 불가)
   const shiftCommunityDate = (days) => {
     const base = new Date(`${communityDate}T00:00:00`);
     base.setDate(base.getDate() + days);
@@ -1166,7 +1080,6 @@ export default function App() {
     setCommunityDate(nextDate);
   };
 
-  // 관리자 묵상 관리 일별 현황 날짜 이동 핸들러 (미래 날짜로 이동 불가)
   const shiftStatsDate = (days) => {
     const base = new Date(`${statsDate}T00:00:00`);
     base.setDate(base.getDate() + days);
@@ -1182,7 +1095,6 @@ export default function App() {
     setSelectedStatsCell(null);
   };
 
-  // 관리자 묵상 관리 월 이동 핸들러 (미래 월로 이동 불가)
   const currentMonthStr = todayStr.slice(0, 7);
   const shiftStatsMonth = (monthsOffset) => {
     const [yStr, mStr] = statsMonth.split('-');
@@ -1201,7 +1113,6 @@ export default function App() {
     return `${y}년 ${Number(m)}월`;
   };
 
-  // 월 선택 입력창(input type="month") 클릭 시 PC(윈도우즈)/모바일 모두 달력 팝업 열기
   const handleOpenMonthPicker = (inputRef) => {
     const el = inputRef?.current;
     if (!el) return;
@@ -1210,14 +1121,13 @@ export default function App() {
         el.showPicker();
         return;
       } catch {
-        // showPicker 미지원/제한 시 아래 폴백 실행
+        // ignore
       }
     }
     el.focus();
     el.click();
   };
 
-  // 해당 날짜의 묵상 영상 (새벽 6시 이전이거나 미등록이면 오픈된 가장 최신 영상 자동 표시)
   const todayDevotion = useMemo(() => {
     const exactMatch = devotions.find((d) => d.date === selectedDate);
     if (exactMatch && isDevotionOpened(exactMatch.date)) {
@@ -1240,7 +1150,6 @@ export default function App() {
     [todayDevotion]
   );
 
-  // 기존 등록된 영상에 제목이 없거나 기본값일 경우 유튜브 본래 제목 자동 보완
   useEffect(() => {
     if (!todayDevotion?.id || !todayDevotion?.videoUrl || todayDevotion.title) {
       return;
@@ -1260,7 +1169,6 @@ export default function App() {
     };
   }, [todayDevotion?.id, todayDevotion?.videoUrl, todayDevotion?.title]);
 
-  // 나의 묵상 목록 (작성일 내림차순)
   const myMeditations = useMemo(() => {
     if (!currentUser) return [];
     return meditations
@@ -1268,7 +1176,6 @@ export default function App() {
       .sort((a, b) => (a.date < b.date ? 1 : -1));
   }, [meditations, currentUser]);
 
-  // 묵상 달력을 펼쳤을 때는 선택한 날짜의 묵상만 필터링하여 표시
   const displayedMyMeditations = useMemo(() => {
     if (showCalendar && selectedCalendarDate) {
       return myMeditations.filter((m) => m.date === selectedCalendarDate);
@@ -1276,7 +1183,6 @@ export default function App() {
     return myMeditations;
   }, [myMeditations, showCalendar, selectedCalendarDate]);
 
-  // 선택한 날짜에 본인이 이미 작성한 묵상이 있는지 확인 (하루 1회 제한)
   const todayMyMeditation = useMemo(() => {
     if (!currentUser) return null;
     return meditations.find(
@@ -1284,7 +1190,6 @@ export default function App() {
     );
   }, [meditations, currentUser, selectedDate]);
 
-  // 실제 작성된 묵상 글의 date 기준 출석 체크
   const completedDateSet = useMemo(() => {
     const set = new Set();
     myMeditations.forEach((m) => {
@@ -1307,7 +1212,6 @@ export default function App() {
     });
   }, [completedDateSet, todayStr]);
 
-  // 매달 1일 자동 리셋되는 이번 달 묵상 일수 계산
   const streakCount = useMemo(() => {
     const currentMonthPrefix = todayStr.slice(0, 7);
     let count = 0;
@@ -1319,7 +1223,6 @@ export default function App() {
     return count;
   }, [completedDateSet, todayStr]);
 
-  // 이번 달 묵상 횟수
   const currentMonthCount = useMemo(() => {
     const prefix = `${calendarMonth.getFullYear()}-${String(
       calendarMonth.getMonth() + 1
@@ -1331,7 +1234,6 @@ export default function App() {
     return count;
   }, [calendarMonth, completedDateSet]);
 
-  // 속교회 나눔 목록 (선택한 날짜 기준 필터링, 기본값: 당일)
   const publicMeditations = useMemo(() => {
     return meditations.filter((m) => {
       if (!m.isPublic) return false;
@@ -1341,7 +1243,14 @@ export default function App() {
     });
   }, [meditations, communityDate, cellFilter]);
 
-  // 관리자: 검색 필터링된 성도 명단 (이름 가나다순 정렬)
+  const memberPhotoMap = useMemo(() => {
+    const map = new Map();
+    members.forEach((m) => {
+      if (m.photoUrl) map.set(m.uid, m.photoUrl);
+    });
+    return map;
+  }, [members]);
+
   const filteredMembers = useMemo(() => {
     const q = memberSearch.trim().toLowerCase();
     const list = !q
@@ -1359,7 +1268,16 @@ export default function App() {
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   }, [members, memberSearch]);
 
-  // 관리자: 속교회별 가나다순 그룹화된 성도 명단
+  // 기존 이메일(@ 포함)로 가입한 회원 목록 (최고 관리자 제외)
+  const emailMembers = useMemo(() => {
+    return members.filter((m) => {
+      if (isSuperAdminAccount(m)) return false;
+      const idStr = String(m.loginId || '');
+      const emailStr = String(m.email || '');
+      return idStr.includes('@') || emailStr.includes('@');
+    });
+  }, [members]);
+
   const groupedMembersByCell = useMemo(() => {
     const groups = [];
     const cellOrder = new Map(CELL_GROUPS.map((c, idx) => [c.id, idx]));
@@ -1389,7 +1307,6 @@ export default function App() {
     return groups;
   }, [filteredMembers]);
 
-  // 관리자 명단 정보 연결 (이름 가나다순 정렬)
   const adminList = useMemo(() => {
     const list = adminEmails.slice();
     if (!list.some((e) => normalizeId(e) === normalizeId(SUPER_ADMIN_ID))) {
@@ -1413,7 +1330,6 @@ export default function App() {
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   }, [adminEmails, members]);
 
-  // 관리자: 일별 묵상 통계 (총 건수 및 속교회별 건수·명단)
   const dailyStats = useMemo(() => {
     const list = meditations.filter((m) => m.date === statsDate);
     const byCell = {};
@@ -1444,7 +1360,6 @@ export default function App() {
     };
   }, [meditations, statsDate]);
 
-  // 관리자: 일별 묵상 현황 하단 선그래프 데이터 (선택한 날짜가 속한 월의 1일~말일, 1속~교역자)
   const dailyTrendChart = useMemo(() => {
     const monthPrefix = statsDate.slice(0, 7);
     const [yStr, mStr] = monthPrefix.split('-');
@@ -1503,7 +1418,6 @@ export default function App() {
     };
   }, [meditations, statsDate]);
 
-  // 관리자: 월별 묵상 통계 (총 건수, 참여 인원, 속교회별 누적 및 명단, 일자별 건수)
   const monthlyStats = useMemo(() => {
     const list = meditations.filter(
       (m) => m.date && m.date.startsWith(statsMonth)
@@ -1564,7 +1478,6 @@ export default function App() {
     };
   }, [meditations, statsMonth]);
 
-  // 관리자: 개인별 월간 묵상 현황 (성도 이름 가나다순, 검색 지원)
   const personalMonthlyStats = useMemo(() => {
     const monthMeds = meditations.filter(
       (m) => m.date && m.date.startsWith(statsMonth)
@@ -1599,7 +1512,6 @@ export default function App() {
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   }, [members, meditations, statsMonth, personalSearch]);
 
-  // 관리자: 속교회별 그룹화된 개인 묵상 현황
   const groupedPersonalStatsByCell = useMemo(() => {
     const groups = [];
     const cellOrder = new Map(CELL_GROUPS.map((c, idx) => [c.id, idx]));
@@ -1629,7 +1541,6 @@ export default function App() {
     return groups;
   }, [personalMonthlyStats]);
 
-  // 관리자: 선택 기간 묵상 Excel/CSV 다운로드
   const handleSelectAllExportDates = () => {
     if (meditations.length === 0) {
       showToast('등록된 묵상이 없습니다.');
@@ -1707,7 +1618,6 @@ export default function App() {
       ].join(',');
     });
 
-    // 엑셀에서 한글 깨짐 방지를 위한 UTF-8 BOM 포함
     const csvContent = `\uFEFF${headers.join(',')}\n${rows.join('\n')}`;
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -1725,7 +1635,6 @@ export default function App() {
     showToast(`${targets.length}건의 묵상 기록이 다운로드되었습니다.`);
   };
 
-  // CSV 공통 다운로드 헬퍼 (엑셀 한글 깨짐 방지 BOM 포함)
   const downloadCsvFile = (filename, lines) => {
     const csvContent = `\uFEFF${lines.join('\n')}`;
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -1747,7 +1656,6 @@ export default function App() {
     return str;
   };
 
-  // 관리자: 일별 묵상 현황 Excel(CSV) 다운로드
   const handleDownloadDailyStatsCSV = () => {
     const lines = [
       ['날짜', '총 묵상 수'].map(escapeCsvValue).join(','),
@@ -1765,7 +1673,6 @@ export default function App() {
     showToast(`${statsDate} 일별 묵상 현황이 다운로드되었습니다.`);
   };
 
-  // 관리자: 월별 묵상 보고 Excel(CSV) 다운로드
   const handleDownloadMonthlyStatsCSV = () => {
     const lines = [
       ['대상 월', '총 묵상 수', '참여 인원'].map(escapeCsvValue).join(','),
@@ -1792,7 +1699,6 @@ export default function App() {
     showToast(`${formatKoreanMonth(statsMonth)} 월별 묵상 보고가 다운로드되었습니다.`);
   };
 
-  // 관리자: 개인 묵상 현황 Excel(CSV) 다운로드
   const handleDownloadPersonalStatsCSV = () => {
     if (personalMonthlyStats.length === 0) {
       showToast('다운로드할 성도 데이터가 없습니다.');
@@ -1826,7 +1732,6 @@ export default function App() {
     showToast(`${formatKoreanMonth(statsMonth)} 개인 묵상 현황이 다운로드되었습니다.`);
   };
 
-  // 묵상 글 등록 (하루에 1개만 작성 가능)
   const handlePostMeditation = async (e) => {
     e.preventDefault();
     if (!meditationInput.trim() || !currentUser || !firebaseUser) return;
@@ -1863,7 +1768,6 @@ export default function App() {
     }
   };
 
-  // 묵상 수정
   const startEditMeditation = (item) => {
     setEditingId(item.id);
     setEditingContent(item.content);
@@ -1898,7 +1802,6 @@ export default function App() {
     }
   };
 
-  // 묵상 삭제 확인 처리
   const handleConfirmDeleteMeditation = async () => {
     if (!meditationToDelete || !firebaseUser) return;
     try {
@@ -1921,7 +1824,6 @@ export default function App() {
     }
   };
 
-  // 공감 버튼 (한 묵상당 각 공감 버튼 1인 1회 토글: 누르면 추가, 다시 누르면 취소)
   const handleReaction = async (id, key) => {
     if (!currentUser || !firebaseUser) return;
     const uid = currentUser.uid;
@@ -1971,7 +1873,6 @@ export default function App() {
     }
   };
 
-  // 달력 날짜 배열 계산
   const calendarDays = useMemo(() => {
     const year = calendarMonth.getFullYear();
     const month = calendarMonth.getMonth();
@@ -1996,7 +1897,6 @@ export default function App() {
     return cells;
   }, [calendarMonth, completedDateSet, todayStr]);
 
-  // 회원 가입/로그인
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     if (!firebaseUser) {
@@ -2105,7 +2005,6 @@ export default function App() {
     }
   };
 
-  // 회원 탈퇴 확인 처리
   const handleConfirmWithdraw = async () => {
     if (!currentUser || !firebaseUser) return;
     const uid = currentUser.uid;
@@ -2145,7 +2044,6 @@ export default function App() {
     }
   };
 
-  // 관리자: 성도 삭제 확인 처리
   const handleConfirmDeleteMember = async () => {
     if (!memberToDelete || !firebaseUser) return;
     try {
@@ -2176,7 +2074,59 @@ export default function App() {
     }
   };
 
-  // 관리자: 성도 정보(이름, 소속 속교회) 수정 모달 열기
+  // 관리자: 기존 이메일(@ 포함) 가입자 일괄 삭제
+  const handleConfirmDeleteEmailMembers = async () => {
+    if (!firebaseUser || emailMembers.length === 0) return;
+    try {
+      const targetUids = new Set(emailMembers.map((m) => m.uid));
+      const targetMeds = meditations.filter((m) => targetUids.has(m.userId));
+
+      await Promise.all(
+        targetMeds.map((m) =>
+          deleteDoc(
+            doc(db, 'artifacts', appId, 'public', 'data', 'meditations', m.id)
+          )
+        )
+      );
+      await Promise.all(
+        emailMembers.map((m) =>
+          deleteDoc(
+            doc(db, 'artifacts', appId, 'public', 'data', 'members', m.uid)
+          )
+        )
+      );
+      const adminTargets = emailMembers
+        .map((m) => m.email)
+        .filter(
+          (email) =>
+            email &&
+            normalizeId(email) !== normalizeId(SUPER_ADMIN_ID) &&
+            adminEmails.includes(email)
+        );
+      await Promise.all(
+        adminTargets.map((email) =>
+          deleteDoc(
+            doc(
+              db,
+              'artifacts',
+              appId,
+              'public',
+              'data',
+              'admins',
+              encodeURIComponent(email)
+            )
+          )
+        )
+      );
+
+      setShowDeleteEmailMembersModal(false);
+      showToast(`이메일 가입자 ${emailMembers.length}명이 삭제되었습니다.`);
+    } catch (err) {
+      console.error(err);
+      showToast('이메일 가입자 일괄 삭제 중 오류가 발생했습니다.');
+    }
+  };
+
   const openEditMemberModal = (member) => {
     setMemberToEdit(member);
     setEditMemberForm({
@@ -2185,7 +2135,6 @@ export default function App() {
     });
   };
 
-  // 관리자: 성도 정보(이름, 소속 속교회) 수정 저장
   const handleSaveMemberEdit = async (e) => {
     e.preventDefault();
     if (!memberToEdit || !firebaseUser) return;
@@ -2224,7 +2173,6 @@ export default function App() {
     }
   };
 
-  // 내 정보 관리 모달 열기 (비밀번호 확인 없이 바로 수정)
   const openProfileModal = () => {
     if (!currentUser) return;
     setProfileForm({
@@ -2240,7 +2188,6 @@ export default function App() {
     setShowProfileModal(true);
   };
 
-  // 내 정보 관리 진입 전 비밀번호 확인
   const handleVerifyProfilePassword = (e) => {
     e.preventDefault();
     if (!currentUser) return;
@@ -2252,7 +2199,6 @@ export default function App() {
     setProfilePasswordCheck('');
   };
 
-  // 내 정보 저장 (프로필 사진, 비밀번호 변경 포함)
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (!currentUser || !firebaseUser) return;
@@ -2351,7 +2297,6 @@ export default function App() {
     }
   };
 
-  // 관리자: 새 관리자 권한 부여
   const handleAddAdmin = async (e) => {
     e.preventDefault();
     if (!firebaseUser) return;
@@ -2382,7 +2327,6 @@ export default function App() {
     }
   };
 
-  // 관리자: 권한 해제
   const handleRemoveAdmin = async (email) => {
     if (!firebaseUser) return;
     if (normalizeId(email) === normalizeId(SUPER_ADMIN_ID)) {
@@ -2408,7 +2352,6 @@ export default function App() {
     }
   };
 
-  // 관리자: 영상 등록 (날짜 + 유튜브 주소만 입력하면 본래 제목 자동 추출)
   const handleAddDevotion = async (e) => {
     e.preventDefault();
     if (!firebaseUser) return;
@@ -2464,7 +2407,6 @@ export default function App() {
     }
   };
 
-  // 관리자: 영상 삭제
   const handleDeleteDevotion = async (id) => {
     if (!firebaseUser) return;
     try {
@@ -2478,7 +2420,6 @@ export default function App() {
     }
   };
 
-  // 관리자: 공지사항 등록
   const handleAddNotice = async (e) => {
     e.preventDefault();
     if (!firebaseUser || !currentUser) return;
@@ -2511,7 +2452,6 @@ export default function App() {
     }
   };
 
-  // 관리자: 공지사항 삭제
   const handleDeleteNotice = async (id) => {
     if (!firebaseUser) return;
     if (String(id).startsWith('default-notice-')) {
@@ -2545,7 +2485,6 @@ export default function App() {
     }
   };
 
-  // 관리자: 공지사항 수정 시작
   const startEditNotice = (notice) => {
     setEditingNoticeId(notice.id);
     setEditingNoticeForm({
@@ -2554,13 +2493,11 @@ export default function App() {
     });
   };
 
-  // 관리자: 공지사항 수정 취소
   const cancelEditNotice = () => {
     setEditingNoticeId(null);
     setEditingNoticeForm({ title: '', content: '' });
   };
 
-  // 관리자: 공지사항 수정 저장
   const handleSaveEditNotice = async (notice) => {
     if (!firebaseUser) return;
     const titleTrimmed = editingNoticeForm.title.trim();
@@ -2578,7 +2515,6 @@ export default function App() {
     };
 
     try {
-      // 기본 공지사항인 경우 로컬 목록 업데이트 후 Firestore에도 저장해 동기화
       if (String(notice.id).startsWith('default-notice-')) {
         await setDoc(
           doc(db, 'artifacts', appId, 'public', 'data', 'notices', notice.id),
@@ -2606,7 +2542,6 @@ export default function App() {
     }
   };
 
-  // 공지사항 페이지네이션 계산 (5개 단위)
   const noticeTotalPages = Math.max(
     1,
     Math.ceil(notices.length / NOTICES_PER_PAGE)
@@ -2677,15 +2612,10 @@ export default function App() {
             <form onSubmit={handleAuthSubmit} className="space-y-4">
               {authMode === 'signup' && (
                 <>
-                  {/* 회원가입 프로필 사진 첨부 */}
+                  {/* 프로필 사진 첨부 (선택) */}
                   <div className="flex flex-col items-center gap-2 pb-1">
                     <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => signupPhotoInputRef.current?.click()}
-                        className="w-20 h-20 rounded-full bg-[#FAF8F5] border-2 border-dashed border-[#D8CEBE] hover:border-[#C49A45] flex items-center justify-center overflow-hidden transition group"
-                        title="프로필 사진 첨부"
-                      >
+                      <label className="w-20 h-20 rounded-full bg-[#F4F1EA] border-2 border-dashed border-[#D6CEBF] flex items-center justify-center overflow-hidden cursor-pointer hover:border-[#C49A45] transition">
                         {authForm.photoUrl ? (
                           <img
                             src={authForm.photoUrl}
@@ -2693,35 +2623,36 @@ export default function App() {
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="flex flex-col items-center gap-1 text-[#8E8478] group-hover:text-[#C49A45]">
+                          <div className="flex flex-col items-center text-[#8C7A6B]">
                             <Camera className="w-6 h-6" />
-                            <span className="text-[10px] font-semibold">사진 추가</span>
+                            <span className="text-[10px] mt-0.5 font-medium">
+                              사진 첨부
+                            </span>
                           </div>
                         )}
-                      </button>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleSelectPhoto(e, setAuthForm)}
+                          className="hidden"
+                        />
+                      </label>
                       {authForm.photoUrl && (
                         <button
                           type="button"
                           onClick={() =>
                             setAuthForm((prev) => ({ ...prev, photoUrl: '' }))
                           }
-                          className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#262320] text-white flex items-center justify-center shadow hover:bg-rose-600 transition"
+                          className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#262320] text-white flex items-center justify-center shadow"
                           title="사진 삭제"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
-                    <input
-                      ref={signupPhotoInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleSignupPhotoChange}
-                      className="hidden"
-                    />
-                    <p className="text-[11px] text-[#8E8478] text-center">
+                    <p className="text-[11px] text-[#8C7A6B]">
                       {isCompressingPhoto
-                        ? '사진을 압축하는 중입니다...'
+                        ? '사진 압축 중...'
                         : '프로필 사진 (선택 · 320×320 자동 압축)'}
                     </p>
                   </div>
@@ -2930,7 +2861,6 @@ export default function App() {
     <>
       {showSplash && <NadolmukSplash fading={splashFading} />}
       <div className="min-h-screen bg-[#F5F2EB] text-[#262320] pb-24">
-        {/* 상단 고정 헤더 */}
         <header className="sticky top-0 z-20 bg-[#FCFBF8]/95 backdrop-blur border-b border-[#EAE5DC] px-4 py-3">
           <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -2999,16 +2929,13 @@ export default function App() {
           </div>
         </header>
 
-        {/* 토스트 메시지 */}
         {toast && (
           <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#262320] text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg">
             {toast}
           </div>
         )}
 
-        {/* 메인 콘텐츠 */}
         <main className="max-w-lg mx-auto p-4 space-y-4">
-          {/* TAB 1: 오늘의 묵상 */}
           {activeTab === 'today' && (
             <>
               <section className="bg-white rounded-2xl px-4 py-3.5 shadow-sm border border-[#EAE5DC] flex items-center justify-between gap-2">
@@ -3203,7 +3130,6 @@ export default function App() {
             </>
           )}
 
-          {/* TAB 2: 속교회 나눔 */}
           {activeTab === 'community' && (
             <section className="space-y-4">
               <div className="bg-white rounded-2xl p-3 shadow-sm border border-[#EAE5DC] space-y-2.5">
@@ -3297,7 +3223,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 공지사항 접이식 배너 (제목 클릭 시 내용 펼침 + 5개 페이지네이션) */}
               {notices.length > 0 && (
                 <div className="bg-white rounded-2xl border border-[#EAE5DC] shadow-sm overflow-hidden">
                   <button
@@ -3435,7 +3360,7 @@ export default function App() {
                   const isMine = item.userId === currentUser.uid;
                   const canDelete = isMine || isAdmin;
                   const isEditing = editingId === item.id;
-                  const avatarSrc =
+                  const avatarUrl =
                     memberPhotoMap.get(item.userId) || item.authorPhoto || '';
 
                   return (
@@ -3445,20 +3370,20 @@ export default function App() {
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                          {avatarSrc ? (
+                          {avatarUrl ? (
                             <button
                               type="button"
                               onClick={() =>
-                                setZoomedProfile({
-                                  src: avatarSrc,
+                                setPopupPhoto({
+                                  url: avatarUrl,
                                   name: item.authorName,
                                 })
                               }
-                              className="w-10 h-10 rounded-full overflow-hidden border border-[#EAE5DC] shrink-0 hover:ring-2 hover:ring-[#C49A45]/60 transition cursor-pointer"
-                              title="프로필 사진 크게 보기"
+                              className="w-10 h-10 rounded-full overflow-hidden border border-[#EAE5DC] shrink-0 focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                              title={`${item.authorName}님 프로필 사진 크게 보기`}
                             >
                               <img
-                                src={avatarSrc}
+                                src={avatarUrl}
                                 alt={`${item.authorName} 프로필`}
                                 className="w-full h-full object-cover"
                               />
@@ -3586,7 +3511,6 @@ export default function App() {
             </section>
           )}
 
-          {/* TAB 3: 나의 묵상 */}
           {activeTab === 'my' && (
             <section className="space-y-4">
               <div className="bg-gradient-to-br from-[#2B2621] to-[#3B332B] text-white rounded-3xl p-5 shadow-md space-y-5">
@@ -3878,7 +3802,6 @@ export default function App() {
             </section>
           )}
 
-          {/* TAB 4: 관리자 */}
           {activeTab === 'admin' && isAdmin && (
             <section className="space-y-4">
               <div className="flex gap-1 bg-white p-1.5 rounded-2xl border border-[#EAE5DC] shadow-sm">
@@ -4096,7 +4019,6 @@ export default function App() {
 
               {adminSubTab === 'stats' && (
                 <div className="space-y-4">
-                  {/* 묵상 기록 Excel/CSV 백업 다운로드 카드 */}
                   <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-bold text-[15px] text-[#262320] flex items-center gap-1.5">
@@ -4147,7 +4069,6 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* 일별 / 월별 / 개인 전환 탭 */}
                   <div className="flex gap-1.5 bg-white p-1.5 rounded-2xl border border-[#EAE5DC] shadow-sm">
                     <button
                       type="button"
@@ -4220,15 +4141,6 @@ export default function App() {
                                 type="date"
                                 value={statsDate}
                                 max={todayStr}
-                                onClick={(e) => {
-                                  if (typeof e.currentTarget.showPicker === 'function') {
-                                    try {
-                                      e.currentTarget.showPicker();
-                                    } catch {
-                                      // ignore
-                                    }
-                                  }
-                                }}
                                 onChange={(e) => {
                                   const nextVal = e.target.value || todayStr;
                                   if (nextVal > todayStr) {
@@ -4413,11 +4325,7 @@ export default function App() {
                                 viewBox={`0 0 ${W} ${H}`}
                                 className="w-full min-w-[320px] h-auto"
                                 role="img"
-                                aria-label={
-                                  activeSeries
-                                    ? `${activeSeries.name} 월간 일별 묵상 추이 선그래프`
-                                    : '전체 속교회 합계 월간 일별 묵상 추이 선그래프'
-                                }
+                                aria-label="월간 일별 묵상 추이 선그래프"
                               >
                                 {yTicks.map((tick) => {
                                   const y = yFor(tick);
@@ -4568,15 +4476,6 @@ export default function App() {
                                 type="month"
                                 value={statsMonth}
                                 max={currentMonthStr}
-                                onClick={(e) => {
-                                  if (typeof e.currentTarget.showPicker === 'function') {
-                                    try {
-                                      e.currentTarget.showPicker();
-                                    } catch {
-                                      // ignore
-                                    }
-                                  }
-                                }}
                                 onChange={(e) => {
                                   const nextVal = e.target.value || currentMonthStr;
                                   if (nextVal > currentMonthStr) {
@@ -4793,15 +4692,6 @@ export default function App() {
                                 type="month"
                                 value={statsMonth}
                                 max={currentMonthStr}
-                                onClick={(e) => {
-                                  if (typeof e.currentTarget.showPicker === 'function') {
-                                    try {
-                                      e.currentTarget.showPicker();
-                                    } catch {
-                                      // ignore
-                                    }
-                                  }
-                                }}
                                 onChange={(e) => {
                                   const nextVal = e.target.value || currentMonthStr;
                                   if (nextVal > currentMonthStr) {
@@ -5185,6 +5075,22 @@ export default function App() {
                       </button>
                     </div>
                   </div>
+
+                  {emailMembers.length > 0 && (
+                    <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-rose-700">
+                        이메일(@) 가입자 {emailMembers.length}명이 있습니다.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowDeleteEmailMembersModal(true)}
+                        className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shrink-0 transition"
+                      >
+                        일괄 삭제
+                      </button>
+                    </div>
+                  )}
+
                   <div className="relative">
                     <Search className="w-4 h-4 text-[#A9A094] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
@@ -5299,504 +5205,320 @@ export default function App() {
                 </div>
               )}
 
-            {adminSubTab === 'admins' && (
-              <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5">
-                <h3 className="font-bold text-[15px] text-[#262320]">
-                  관리자 명단 관리 ({adminList.length}명)
-                </h3>
-                <form onSubmit={handleAddAdmin} className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="추가할 아이디 입력"
-                    value={newAdminEmail}
-                    onChange={(e) => setNewAdminEmail(e.target.value)}
-                    className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                  />
-                  <button
-                    type="submit"
-                    className="px-5 py-2.5 rounded-xl bg-[#262320] text-white text-sm font-bold hover:bg-[#3A3531] transition shrink-0"
-                  >
-                    부여
-                  </button>
-                </form>
-                <div className="space-y-2">
-                  {adminList.map((a) => (
-                    <div
-                      key={a.email}
-                      className="px-4 py-3 rounded-2xl bg-[#FAF9F6] border border-[#EAE5DC] flex items-center justify-between gap-2"
+              {adminSubTab === 'admins' && (
+                <div className="bg-white rounded-3xl p-5 shadow-sm border border-[#EAE5DC] space-y-3.5">
+                  <h3 className="font-bold text-[15px] text-[#262320]">
+                    관리자 명단 관리 ({adminList.length}명)
+                  </h3>
+                  <form onSubmit={handleAddAdmin} className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="추가할 아이디 입력"
+                      value={newAdminEmail}
+                      onChange={(e) => setNewAdminEmail(e.target.value)}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                    />
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-xl bg-[#262320] text-white text-sm font-bold hover:bg-[#3A3531] transition shrink-0"
                     >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-sm text-[#262320]">
-                          {a.name}{' '}
-                          <span className="text-xs font-normal text-[#8E8478]">
-                            ·{' '}
-                            {a.cellGroup === '-'
-                              ? '미등록'
-                              : getCellGroupName(a.cellGroup)}
+                      부여
+                    </button>
+                  </form>
+                  <div className="space-y-2">
+                    {adminList.map((a) => (
+                      <div
+                        key={a.email}
+                        className="px-4 py-3 rounded-2xl bg-[#FAF9F6] border border-[#EAE5DC] flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-[#262320]">
+                            {a.name}{' '}
+                            <span className="text-xs font-normal text-[#8E8478]">
+                              ·{' '}
+                              {a.cellGroup === '-'
+                                ? '미등록'
+                                : getCellGroupName(a.cellGroup)}
+                            </span>
+                          </p>
+                          <p className="text-xs text-[#8E8478] truncate">
+                            {a.email}
+                          </p>
+                        </div>
+                        {a.isSuper ? (
+                          <span className="text-xs font-bold text-[#C49A45] shrink-0">
+                            최고 관리자
                           </span>
-                        </p>
-                        <p className="text-xs text-[#8E8478] truncate">
-                          {a.email}
-                        </p>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAdmin(a.email)}
+                            className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition shrink-0"
+                            title="권한 해제"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
-                      {a.isSuper ? (
-                        <span className="text-xs font-bold text-[#C49A45] shrink-0">
-                          최고 관리자
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveAdmin(a.email)}
-                          className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition shrink-0"
-                          title="권한 해제"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </section>
-        )}
-      </main>
+              )}
+            </section>
+          )}
+        </main>
 
-      {/* 하단 탭 내비게이션 */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-[#FCFBF8] border-t border-[#EAE5DC] px-2 py-2.5 z-20">
-        <div className="max-w-lg mx-auto flex justify-around">
-          {[
-            { id: 'today', label: '오늘의 묵상', icon: BookOpen },
-            { id: 'community', label: '속교회 나눔', icon: Users },
-            { id: 'my', label: '나의 묵상', icon: Calendar },
-            ...(isAdmin
-              ? [{ id: 'admin', label: '관리자', icon: Settings }]
-              : []),
-          ].map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex flex-col items-center gap-1 px-3 py-1 rounded-xl text-[11px] transition ${
-                  active ? 'text-[#C49A45] font-bold' : 'text-[#8E8478]'
-                }`}
-              >
-                {renderIcon(tab.icon, 'w-5 h-5')}
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
-      {/* 프로필 사진 크게 보기 팝업 모달 */}
-      {zoomedProfile && (
-        <div
-          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setZoomedProfile(null)}
-        >
-          <div
-            className="relative w-full max-w-xs bg-[#1E1C1A] rounded-3xl p-4 shadow-2xl space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between text-white px-1">
-              <span className="font-bold text-sm truncate">
-                {zoomedProfile.name}님 프로필
-              </span>
-              <button
-                type="button"
-                onClick={() => setZoomedProfile(null)}
-                className="p-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition"
-                title="닫기"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="w-full aspect-square rounded-2xl overflow-hidden bg-black">
-              <img
-                src={zoomedProfile.src}
-                alt={`${zoomedProfile.name} 프로필 사진`}
-                className="w-full h-full object-cover"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 로그아웃 확인 모달 */}
-      {showLogoutModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2 text-[#262320] font-bold">
-                <LogOut className="w-5 h-5 text-[#C49A45]" />
-                <span>로그아웃 하시겠습니까?</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowLogoutModal(false)}
-                className="text-gray-400 hover:text-gray-600"
-                title="닫기"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-sm text-gray-600 leading-relaxed">
-              다시 로그인하시면 작성하신 묵상과 출석 기록을 그대로 이어서 보실 수 있습니다.
-            </p>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowLogoutModal(false)}
-                className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLogoutModal(false);
-                  setCurrentUser(null);
-                }}
-                className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
-              >
-                로그아웃
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 회원 탈퇴 경고 모달 */}
-      {showWithdrawModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2 text-rose-600 font-bold">
-                <AlertTriangle className="w-5 h-5" />
-                <span>정말 탈퇴하시겠습니까?</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowWithdrawModal(false)}
-                className="text-gray-400 hover:text-gray-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-sm text-gray-600 leading-relaxed">
-              탈퇴하시면 작성하신 모든 묵상 기록과 연속 출석 정보가 영구 삭제되며
-              복구할 수 없습니다.
-            </p>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowWithdrawModal(false)}
-                className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmWithdraw}
-                className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold"
-              >
-                탈퇴하기
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 관리자 성도 삭제 확인 모달 */}
-      {memberToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-2 text-rose-600 font-bold">
-              <AlertTriangle className="w-5 h-5" />
-              <span>성도 탈퇴/삭제 확인</span>
-            </div>
-            <p className="text-sm text-gray-600 leading-relaxed">
-              <strong>{memberToDelete.name}</strong> ({memberToDelete.email})님의
-              정보와 작성한 묵상 글을 모두 삭제하시겠습니까?
-            </p>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setMemberToDelete(null)}
-                className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteMember}
-                className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold"
-              >
-                삭제하기
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 관리자 성도 정보 수정 모달 */}
-      {memberToEdit && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[#262320] font-bold">
-                <Pencil className="w-4 h-4 text-[#C49A45]" />
-                <span>성도 정보 수정</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMemberToEdit(null)}
-                className="text-gray-400 hover:text-gray-600"
-                title="닫기"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveMemberEdit} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                  이름
-                </label>
-                <input
-                  type="text"
-                  value={editMemberForm.name}
-                  onChange={(e) =>
-                    setEditMemberForm({
-                      ...editMemberForm,
-                      name: e.target.value,
-                    })
-                  }
-                  placeholder="성함을 입력해 주세요"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                  소속 속교회
-                </label>
-                <select
-                  value={editMemberForm.cellGroup}
-                  onChange={(e) =>
-                    setEditMemberForm({
-                      ...editMemberForm,
-                      cellGroup: e.target.value,
-                    })
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+        <nav className="fixed bottom-0 left-0 right-0 bg-[#FCFBF8] border-t border-[#EAE5DC] px-2 py-2.5 z-20">
+          <div className="max-w-lg mx-auto flex justify-around">
+            {[
+              { id: 'today', label: '오늘의 묵상', icon: BookOpen },
+              { id: 'community', label: '속교회 나눔', icon: Users },
+              { id: 'my', label: '나의 묵상', icon: Calendar },
+              ...(isAdmin
+                ? [{ id: 'admin', label: '관리자', icon: Settings }]
+                : []),
+            ].map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex flex-col items-center gap-1 px-3 py-1 rounded-xl text-[11px] transition ${
+                    active ? 'text-[#C49A45] font-bold' : 'text-[#8E8478]'
+                  }`}
                 >
-                  {CELL_GROUPS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  {renderIcon(tab.icon, 'w-5 h-5')}
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* 프로필 사진 확대 팝업 */}
+        {popupPhoto && (
+          <div
+            onClick={() => setPopupPhoto(null)}
+            className="fixed inset-0 z-[60] bg-black/80 flex flex-col items-center justify-center p-6"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-xs w-full flex flex-col items-center gap-3"
+            >
+              <button
+                type="button"
+                onClick={() => setPopupPhoto(null)}
+                className="self-end w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition"
+                title="닫기"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <img
+                src={popupPhoto.url}
+                alt={`${popupPhoto.name} 프로필 사진`}
+                className="w-72 h-72 rounded-3xl object-cover shadow-2xl border-2 border-white/20"
+              />
+              <p className="text-white text-sm font-semibold">{popupPhoto.name}님</p>
+            </div>
+          </div>
+        )}
+
+        {/* 로그아웃 확인 모달 */}
+        {showLogoutModal && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-2 text-[#262320] font-bold">
+                  <LogOut className="w-5 h-5 text-[#C49A45]" />
+                  <span>로그아웃 하시겠습니까?</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowLogoutModal(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                  title="닫기"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
+              <p className="text-sm text-gray-600 leading-relaxed">
+                다시 로그인하시면 작성하신 묵상과 출석 기록을 그대로 이어서 보실 수 있습니다.
+              </p>
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setMemberToEdit(null)}
+                  onClick={() => setShowLogoutModal(false)}
                   className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
                 >
                   취소
                 </button>
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={() => {
+                    setShowLogoutModal(false);
+                    setCurrentUser(null);
+                  }}
                   className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
                 >
-                  저장하기
+                  로그아웃
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 묵상 삭제 확인 모달 */}
-      {meditationToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-2 text-rose-600 font-bold">
-              <AlertTriangle className="w-5 h-5" />
-              <span>묵상 삭제 확인</span>
-            </div>
-            <p className="text-sm text-gray-600 leading-relaxed">
-              {meditationToDelete.date}에 작성한{' '}
-              {meditationToDelete.userId !== currentUser.uid
-                ? `${meditationToDelete.authorName}님의 `
-                : '이 '}
-              묵상 기록을 삭제하시겠습니까?
-            </p>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setMeditationToDelete(null)}
-                className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteMeditation}
-                className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold"
-              >
-                삭제하기
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* 내 정보 관리 모달 */}
-      {showProfileModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[#262320] font-bold">
-                <UserCog className="w-5 h-5 text-[#C49A45]" />
-                <span>내 정보 관리</span>
+        {/* 회원 탈퇴 경고 모달 */}
+        {showWithdrawModal && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-2 text-rose-600 font-bold">
+                  <AlertTriangle className="w-5 h-5" />
+                  <span>정말 탈퇴하시겠습니까?</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowWithdrawModal(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowProfileModal(false)}
-                className="text-gray-400 hover:text-gray-600"
-                title="닫기"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <p className="text-sm text-gray-600 leading-relaxed">
+                탈퇴하시면 작성하신 모든 묵상 기록과 연속 출석 정보가 영구 삭제되며
+                복구할 수 없습니다.
+              </p>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowWithdrawModal(false)}
+                  className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmWithdraw}
+                  className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold"
+                >
+                  탈퇴하기
+                </button>
+              </div>
             </div>
+          </div>
+        )}
 
-            {!profileVerified ? (
-              <form onSubmit={handleVerifyProfilePassword} className="space-y-3.5">
-                <p className="text-xs text-[#5C5349] leading-relaxed">
-                  개인정보 보호를 위해 현재 비밀번호를 입력해 주세요.
-                </p>
-                <div>
-                  <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                    현재 비밀번호
-                  </label>
-                  <input
-                    type="password"
-                    value={profilePasswordCheck}
-                    onChange={(e) => setProfilePasswordCheck(e.target.value)}
-                    placeholder="비밀번호를 입력해 주세요"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                    autoFocus
-                  />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowProfileModal(false)}
-                    className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
-                  >
-                    확인
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleSaveProfile} className="space-y-3.5">
-                {/* 프로필 사진 변경 */}
-                <div className="flex flex-col items-center gap-2 pb-1">
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => profilePhotoInputRef.current?.click()}
-                      className="w-20 h-20 rounded-full bg-[#FAF8F5] border-2 border-dashed border-[#D8CEBE] hover:border-[#C49A45] flex items-center justify-center overflow-hidden transition group"
-                      title="프로필 사진 변경"
-                    >
-                      {profileForm.photoUrl ? (
-                        <img
-                          src={profileForm.photoUrl}
-                          alt="프로필 미리보기"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex flex-col items-center gap-1 text-[#8E8478] group-hover:text-[#C49A45]">
-                          <Camera className="w-6 h-6" />
-                          <span className="text-[10px] font-semibold">사진 추가</span>
-                        </div>
-                      )}
-                    </button>
-                    {profileForm.photoUrl && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setProfileForm((prev) => ({ ...prev, photoUrl: '' }))
-                        }
-                        className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#262320] text-white flex items-center justify-center shadow hover:bg-rose-600 transition"
-                        title="사진 삭제"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    ref={profilePhotoInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleProfilePhotoChange}
-                    className="hidden"
-                  />
-                  <p className="text-[11px] text-[#8E8478] text-center">
-                    {isCompressingPhoto
-                      ? '사진을 압축하는 중입니다...'
-                      : '클릭하여 변경 (320×320 자동 압축)'}
-                  </p>
-                </div>
+        {/* 관리자 성도 삭제 확인 모달 */}
+        {memberToDelete && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+              <div className="flex items-center gap-2 text-rose-600 font-bold">
+                <AlertTriangle className="w-5 h-5" />
+                <span>성도 탈퇴/삭제 확인</span>
+              </div>
+              <p className="text-sm text-gray-600 leading-relaxed">
+                <strong>{memberToDelete.name}</strong> ({memberToDelete.email})님의
+                정보와 작성한 묵상 글을 모두 삭제하시겠습니까?
+              </p>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setMemberToDelete(null)}
+                  className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteMember}
+                  className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold"
+                >
+                  삭제하기
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
+        {/* 이메일 가입자 일괄 삭제 확인 모달 */}
+        {showDeleteEmailMembersModal && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+              <div className="flex items-center gap-2 text-rose-600 font-bold">
+                <AlertTriangle className="w-5 h-5" />
+                <span>이메일 가입자 일괄 삭제</span>
+              </div>
+              <p className="text-sm text-gray-600 leading-relaxed">
+                이메일(@)로 가입한 회원 <strong>{emailMembers.length}명</strong>의
+                계정과 작성한 묵상 글, 관리자 권한을 모두 삭제하시겠습니까? 삭제된
+                회원은 즉시 자동 로그아웃됩니다.
+              </p>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteEmailMembersModal(false)}
+                  className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteEmailMembers}
+                  className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition"
+                >
+                  모두 삭제
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 관리자 성도 정보 수정 모달 */}
+        {memberToEdit && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-[#262320] font-bold">
+                  <Pencil className="w-4 h-4 text-[#C49A45]" />
+                  <span>성도 정보 수정</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMemberToEdit(null)}
+                  className="text-gray-400 hover:text-gray-600"
+                  title="닫기"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <form onSubmit={handleSaveMemberEdit} className="space-y-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5349] mb-1">
                     이름
                   </label>
                   <input
                     type="text"
-                    value={profileForm.name}
+                    value={editMemberForm.name}
                     onChange={(e) =>
-                      setProfileForm({ ...profileForm, name: e.target.value })
+                      setEditMemberForm({
+                        ...editMemberForm,
+                        name: e.target.value,
+                      })
                     }
                     placeholder="성함을 입력해 주세요"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                   />
                 </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                    아이디
-                  </label>
-                  <input
-                    type="text"
-                    value={profileForm.email}
-                    onChange={(e) =>
-                      setProfileForm({ ...profileForm, email: e.target.value })
-                    }
-                    placeholder="아이디를 입력해 주세요"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                  />
-                </div>
-
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5349] mb-1">
                     소속 속교회
                   </label>
                   <select
-                    value={profileForm.cellGroup}
+                    value={editMemberForm.cellGroup}
                     onChange={(e) =>
-                      setProfileForm({
-                        ...profileForm,
+                      setEditMemberForm({
+                        ...editMemberForm,
                         cellGroup: e.target.value,
                       })
                     }
@@ -5809,82 +5531,288 @@ export default function App() {
                     ))}
                   </select>
                 </div>
-
-                <div className="pt-2 border-t border-[#F3EFE8] space-y-3">
-                  <p className="text-xs font-bold text-[#262320]">
-                    비밀번호 변경 (변경 시에만 입력)
-                  </p>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                      새 비밀번호 (4자리 이상)
-                    </label>
-                    <input
-                      type="password"
-                      value={profileForm.newPassword}
-                      onChange={(e) =>
-                        setProfileForm({
-                          ...profileForm,
-                          newPassword: e.target.value,
-                        })
-                      }
-                      placeholder="새 비밀번호 입력"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                    />
-                    {profileForm.newPassword &&
-                      profileForm.newPassword.length < 4 && (
-                        <p className="mt-1 text-xs font-medium text-red-600">
-                          비밀번호는 4자리 이상 입력해 주세요.
-                        </p>
-                      )}
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
-                      새 비밀번호 확인
-                    </label>
-                    <input
-                      type="password"
-                      value={profileForm.newPasswordConfirm}
-                      onChange={(e) =>
-                        setProfileForm({
-                          ...profileForm,
-                          newPasswordConfirm: e.target.value,
-                        })
-                      }
-                      placeholder="새 비밀번호 다시 입력"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                    />
-                    {profileForm.newPasswordConfirm &&
-                      profileForm.newPassword !==
-                        profileForm.newPasswordConfirm && (
-                        <p className="mt-1 text-xs font-medium text-red-600">
-                          새 비밀번호가 일치하지 않습니다.
-                        </p>
-                      )}
-                  </div>
-                </div>
-
                 <div className="flex gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShowProfileModal(false)}
+                    onClick={() => setMemberToEdit(null)}
                     className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
                   >
                     취소
                   </button>
                   <button
                     type="submit"
-                    disabled={isCompressingPhoto}
-                    className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] disabled:opacity-60 transition"
+                    className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
                   >
                     저장하기
                   </button>
                 </div>
               </form>
-            )}
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+
+        {/* 묵상 삭제 확인 모달 */}
+        {meditationToDelete && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+              <div className="flex items-center gap-2 text-rose-600 font-bold">
+                <AlertTriangle className="w-5 h-5" />
+                <span>묵상 삭제 확인</span>
+              </div>
+              <p className="text-sm text-gray-600 leading-relaxed">
+                {meditationToDelete.date}에 작성한{' '}
+                {meditationToDelete.userId !== currentUser.uid
+                  ? `${meditationToDelete.authorName}님의 `
+                  : '이 '}
+                묵상 기록을 삭제하시겠습니까?
+              </p>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setMeditationToDelete(null)}
+                  className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteMeditation}
+                  className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold"
+                >
+                  삭제하기
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 내 정보 관리 모달 */}
+        {showProfileModal && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-[#262320] font-bold">
+                  <UserCog className="w-5 h-5 text-[#C49A45]" />
+                  <span>내 정보 관리</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                  title="닫기"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {!profileVerified ? (
+                <form onSubmit={handleVerifyProfilePassword} className="space-y-3.5">
+                  <p className="text-xs text-[#5C5349] leading-relaxed">
+                    개인정보 보호를 위해 현재 비밀번호를 입력해 주세요.
+                  </p>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                      현재 비밀번호
+                    </label>
+                    <input
+                      type="password"
+                      value={profilePasswordCheck}
+                      onChange={(e) => setProfilePasswordCheck(e.target.value)}
+                      placeholder="비밀번호를 입력해 주세요"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowProfileModal(false)}
+                      className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
+                    >
+                      확인
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleSaveProfile} className="space-y-3.5">
+                  {/* 프로필 사진 수정/삭제 */}
+                  <div className="flex flex-col items-center gap-2 pb-1">
+                    <div className="relative">
+                      <label className="w-20 h-20 rounded-full bg-[#F4F1EA] border-2 border-dashed border-[#D6CEBF] flex items-center justify-center overflow-hidden cursor-pointer hover:border-[#C49A45] transition">
+                        {profileForm.photoUrl ? (
+                          <img
+                            src={profileForm.photoUrl}
+                            alt="프로필 미리보기"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center text-[#8C7A6B]">
+                            <Camera className="w-6 h-6" />
+                            <span className="text-[10px] mt-0.5 font-medium">
+                              사진 추가
+                            </span>
+                          </div>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleSelectPhoto(e, setProfileForm)}
+                          className="hidden"
+                        />
+                      </label>
+                      {profileForm.photoUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProfileForm((prev) => ({ ...prev, photoUrl: '' }))
+                          }
+                          className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#262320] text-white flex items-center justify-center shadow"
+                          title="사진 삭제"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#8C7A6B]">
+                      {isCompressingPhoto
+                        ? '사진 압축 중...'
+                        : '사진 클릭 시 변경 (320×320 자동 압축)'}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                      이름
+                    </label>
+                    <input
+                      type="text"
+                      value={profileForm.name}
+                      onChange={(e) =>
+                        setProfileForm({ ...profileForm, name: e.target.value })
+                      }
+                      placeholder="성함을 입력해 주세요"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                      아이디
+                    </label>
+                    <input
+                      type="text"
+                      value={profileForm.email}
+                      onChange={(e) =>
+                        setProfileForm({ ...profileForm, email: e.target.value })
+                      }
+                      placeholder="아이디를 입력해 주세요"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                      소속 속교회
+                    </label>
+                    <select
+                      value={profileForm.cellGroup}
+                      onChange={(e) =>
+                        setProfileForm({
+                          ...profileForm,
+                          cellGroup: e.target.value,
+                        })
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                    >
+                      {CELL_GROUPS.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="pt-2 border-t border-[#F3EFE8] space-y-3">
+                    <p className="text-xs font-bold text-[#262320]">
+                      비밀번호 변경 (변경 시에만 입력)
+                    </p>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                        새 비밀번호 (4자리 이상)
+                      </label>
+                      <input
+                        type="password"
+                        value={profileForm.newPassword}
+                        onChange={(e) =>
+                          setProfileForm({
+                            ...profileForm,
+                            newPassword: e.target.value,
+                          })
+                        }
+                        placeholder="새 비밀번호 입력"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                      />
+                      {profileForm.newPassword &&
+                        profileForm.newPassword.length < 4 && (
+                          <p className="mt-1 text-xs font-medium text-red-600">
+                            비밀번호는 4자리 이상 입력해 주세요.
+                          </p>
+                        )}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                        새 비밀번호 확인
+                      </label>
+                      <input
+                        type="password"
+                        value={profileForm.newPasswordConfirm}
+                        onChange={(e) =>
+                          setProfileForm({
+                            ...profileForm,
+                            newPasswordConfirm: e.target.value,
+                          })
+                        }
+                        placeholder="새 비밀번호 다시 입력"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                      />
+                      {profileForm.newPasswordConfirm &&
+                        profileForm.newPassword !==
+                          profileForm.newPasswordConfirm && (
+                          <p className="mt-1 text-xs font-medium text-red-600">
+                            새 비밀번호가 일치하지 않습니다.
+                          </p>
+                        )}
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowProfileModal(false)}
+                      className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isCompressingPhoto}
+                      className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] disabled:opacity-60 transition"
+                    >
+                      저장하기
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </>
   );
 }
