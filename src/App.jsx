@@ -43,6 +43,7 @@ import {
   CheckCircle2,
   UserCog,
   Download,
+  Camera,
 } from 'lucide-react';
 
 // Firebase 초기화 (미리보기 환경변수 우선, 없으면 본인의 Firebase 프로젝트 설정 값 사용)
@@ -70,6 +71,58 @@ const firebaseApp = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
 const auth = firebaseApp ? getAuth(firebaseApp) : null;
 const db = firebaseApp ? getFirestore(firebaseApp) : null;
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+/**
+ * 업로드한 이미지를 중앙 기준 정사각형으로 자른 뒤
+ * 320x320px JPEG(품질 75%) Data URL로 자동 압축합니다.
+ */
+const compressImageToSquareJpeg = (file, size = 320, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('이미지 파일만 첨부할 수 있습니다.'));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('이미지 처리 컨텍스트를 생성할 수 없습니다.'));
+            return;
+          }
+
+          // 투명 배경(PNG 등)이 검게 보이지 않도록 흰색 배경 채움
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, size, size);
+
+          // 중앙 기준 정사각형 크롭 계산
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve(compressedDataUrl);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error('이미지를 불러올 수 없습니다.'));
+      img.src = event.target?.result;
+    };
+    reader.onerror = () => reject(new Error('파일을 읽는 중 오류가 발생했습니다.'));
+    reader.readAsDataURL(file);
+  });
+};
 
 /**
  * 앱 시작 시 표시되는 '나돌묵' 스플래시 화면 컴포넌트
@@ -387,6 +440,7 @@ function ChurchLogo({ className = 'w-7 h-7' }) {
     </svg>
   );
 }
+
 // 소속 속교회 목록 (1속교회~12속교회, 청년교회, 청소년교회(고), 청소년교회(중), 출석 교인, 교역자, 피택자)
 const CELL_GROUPS = [
   { id: 'cell-1', name: '1속교회' },
@@ -453,7 +507,7 @@ const DEFAULT_NOTICES = [
     id: 'default-notice-5',
     title: '[안내] 내 정보 변경 및 비밀번호 수정 방법',
     content:
-      '• 화면 오른쪽 상단의 [내 정보 관리] 아이콘을 누르면 이름, 아이디, 소속 속교회, 비밀번호를 바로 변경할 수 있습니다.\n• 비밀번호는 변경하고 싶을 때에만 새 비밀번호(4자리 이상)와 확인을 입력해 주세요.\n• 회원 탈퇴가 필요한 경우 [나의 묵상] 탭 맨 아래의 [회원 탈퇴] 버튼을 이용하실 수 있습니다. (탈퇴 시 기존 묵상 기록은 영구 삭제됩니다.)',
+      '• 화면 오른쪽 상단의 [내 정보 관리] 아이콘을 누르면 이름, 아이디, 소속 속교회, 프로필 사진, 비밀번호를 바로 변경할 수 있습니다.\n• 비밀번호는 변경하고 싶을 때에만 새 비밀번호(4자리 이상)와 확인을 입력해 주세요.\n• 회원 탈퇴가 필요한 경우 [나의 묵상] 탭 맨 아래의 [회원 탈퇴] 버튼을 이용하실 수 있습니다. (탈퇴 시 기존 묵상 기록은 영구 삭제됩니다.)',
     date: '2026-12-24',
     authorName: '한소망교회',
     createdAt: 1003,
@@ -670,8 +724,15 @@ export default function App() {
     password: '',
     passwordConfirm: '',
     cellGroup: 'cell-1',
+    photoUrl: '',
   });
   const [idCheckStatus, setIdCheckStatus] = useState(null); // null | 'available' | 'duplicate' | 'invalid'
+  const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
+  const signupPhotoInputRef = useRef(null);
+  const profilePhotoInputRef = useRef(null);
+
+  // 프로필 사진 확대 보기 팝업 상태
+  const [zoomedProfile, setZoomedProfile] = useState(null); // { src: string, name: string } | null
 
   // 내비게이션 탭 상태
   const [activeTab, setActiveTab] = useState('today');
@@ -833,7 +894,8 @@ export default function App() {
       latest &&
       (latest.name !== currentUser.name ||
         latest.email !== currentUser.email ||
-        latest.cellGroup !== currentUser.cellGroup)
+        latest.cellGroup !== currentUser.cellGroup ||
+        (latest.photoUrl || '') !== (currentUser.photoUrl || ''))
     ) {
       setCurrentUser(latest);
     }
@@ -887,11 +949,23 @@ export default function App() {
     name: '',
     email: '',
     cellGroup: 'cell-1',
+    photoUrl: '',
     newPassword: '',
     newPasswordConfirm: '',
   });
   const [toast, setToast] = useState('');
   const [currentTime, setCurrentTime] = useState(() => Date.now());
+
+  // 성도 UID -> 프로필 사진 매핑 (기존 묵상 글에도 최신 사진이 반영되도록 함)
+  const memberPhotoMap = useMemo(() => {
+    const map = new Map();
+    members.forEach((m) => {
+      if (m.uid && m.photoUrl) {
+        map.set(m.uid, m.photoUrl);
+      }
+    });
+    return map;
+  }, [members]);
 
   // 1분마다 현재 시각을 갱신하여 새벽 6시에 자동으로 영상이 교체되도록 함
   useEffect(() => {
@@ -910,6 +984,42 @@ export default function App() {
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3000);
+  };
+
+  // 회원가입 프로필 사진 첨부 및 320x320 JPEG(75%) 자동 압축
+  const handleSignupPhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsCompressingPhoto(true);
+    try {
+      const compressed = await compressImageToSquareJpeg(file, 320, 0.75);
+      setAuthForm((prev) => ({ ...prev, photoUrl: compressed }));
+      showToast('프로필 사진이 320×320으로 자동 압축되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || '사진 처리 중 오류가 발생했습니다.');
+    } finally {
+      setIsCompressingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  // 내 정보 관리 프로필 사진 첨부 및 320x320 JPEG(75%) 자동 압축
+  const handleProfilePhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsCompressingPhoto(true);
+    try {
+      const compressed = await compressImageToSquareJpeg(file, 320, 0.75);
+      setProfileForm((prev) => ({ ...prev, photoUrl: compressed }));
+      showToast('프로필 사진이 320×320으로 자동 압축되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || '사진 처리 중 오류가 발생했습니다.');
+    } finally {
+      setIsCompressingPhoto(false);
+      e.target.value = '';
+    }
   };
 
   // 앱 주소 공유하기 (모바일: 공유 시트, PC/미지원: 클립보드 복사)
@@ -1731,6 +1841,7 @@ export default function App() {
       id: newId,
       userId: currentUser.uid,
       authorName: currentUser.name,
+      authorPhoto: currentUser.photoUrl || '',
       cellGroup: currentUser.cellGroup,
       date: selectedDate,
       content: meditationInput.trim(),
@@ -1954,6 +2065,7 @@ export default function App() {
         email: idTrimmed,
         password: authForm.password,
         cellGroup: authForm.cellGroup,
+        photoUrl: authForm.photoUrl || '',
       };
       try {
         await setDoc(
@@ -2119,6 +2231,7 @@ export default function App() {
       name: currentUser.name || '',
       email: currentUser.email || '',
       cellGroup: currentUser.cellGroup || 'cell-1',
+      photoUrl: currentUser.photoUrl || '',
       newPassword: '',
       newPasswordConfirm: '',
     });
@@ -2139,7 +2252,7 @@ export default function App() {
     setProfilePasswordCheck('');
   };
 
-  // 내 정보 저장 (비밀번호 변경 포함)
+  // 내 정보 저장 (프로필 사진, 비밀번호 변경 포함)
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (!currentUser || !firebaseUser) return;
@@ -2147,6 +2260,7 @@ export default function App() {
     const trimmedName = profileForm.name.trim();
     const trimmedEmail = profileForm.email.trim();
     const nextCellGroup = profileForm.cellGroup;
+    const nextPhotoUrl = profileForm.photoUrl || '';
     const nextPassword = profileForm.newPassword;
     const nextPasswordConfirm = profileForm.newPasswordConfirm;
 
@@ -2181,6 +2295,7 @@ export default function App() {
       loginId: trimmedEmail,
       email: trimmedEmail,
       cellGroup: nextCellGroup,
+      photoUrl: nextPhotoUrl,
       ...(nextPassword ? { password: nextPassword } : {}),
     };
 
@@ -2197,6 +2312,7 @@ export default function App() {
             {
               authorName: trimmedName,
               cellGroup: nextCellGroup,
+              authorPhoto: nextPhotoUrl,
             }
           )
         )
@@ -2561,6 +2677,55 @@ export default function App() {
             <form onSubmit={handleAuthSubmit} className="space-y-4">
               {authMode === 'signup' && (
                 <>
+                  {/* 회원가입 프로필 사진 첨부 */}
+                  <div className="flex flex-col items-center gap-2 pb-1">
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => signupPhotoInputRef.current?.click()}
+                        className="w-20 h-20 rounded-full bg-[#FAF8F5] border-2 border-dashed border-[#D8CEBE] hover:border-[#C49A45] flex items-center justify-center overflow-hidden transition group"
+                        title="프로필 사진 첨부"
+                      >
+                        {authForm.photoUrl ? (
+                          <img
+                            src={authForm.photoUrl}
+                            alt="프로필 미리보기"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center gap-1 text-[#8E8478] group-hover:text-[#C49A45]">
+                            <Camera className="w-6 h-6" />
+                            <span className="text-[10px] font-semibold">사진 추가</span>
+                          </div>
+                        )}
+                      </button>
+                      {authForm.photoUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAuthForm((prev) => ({ ...prev, photoUrl: '' }))
+                          }
+                          className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#262320] text-white flex items-center justify-center shadow hover:bg-rose-600 transition"
+                          title="사진 삭제"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      ref={signupPhotoInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleSignupPhotoChange}
+                      className="hidden"
+                    />
+                    <p className="text-[11px] text-[#8E8478] text-center">
+                      {isCompressingPhoto
+                        ? '사진을 압축하는 중입니다...'
+                        : '프로필 사진 (선택 · 320×320 자동 압축)'}
+                    </p>
+                  </div>
+
                   <div>
                     <label className="block text-sm font-medium mb-1">
                       이름(실명)
@@ -2743,7 +2908,8 @@ export default function App() {
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-[#262320] text-white font-semibold hover:bg-[#3A3531] transition"
+                disabled={isCompressingPhoto}
+                className="w-full py-3 rounded-xl bg-[#262320] text-white font-semibold hover:bg-[#3A3531] disabled:opacity-60 transition"
               >
                 {authMode === 'login' ? '로그인하기' : '가입하고 시작하기'}
               </button>
@@ -3269,6 +3435,8 @@ export default function App() {
                   const isMine = item.userId === currentUser.uid;
                   const canDelete = isMine || isAdmin;
                   const isEditing = editingId === item.id;
+                  const avatarSrc =
+                    memberPhotoMap.get(item.userId) || item.authorPhoto || '';
 
                   return (
                     <article
@@ -3277,9 +3445,29 @@ export default function App() {
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-[#F4EFE4] text-[#8A7348] font-bold text-sm flex items-center justify-center shrink-0">
-                            {item.authorName.slice(0, 1)}
-                          </div>
+                          {avatarSrc ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setZoomedProfile({
+                                  src: avatarSrc,
+                                  name: item.authorName,
+                                })
+                              }
+                              className="w-10 h-10 rounded-full overflow-hidden border border-[#EAE5DC] shrink-0 hover:ring-2 hover:ring-[#C49A45]/60 transition cursor-pointer"
+                              title="프로필 사진 크게 보기"
+                            >
+                              <img
+                                src={avatarSrc}
+                                alt={`${item.authorName} 프로필`}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                          ) : (
+                            <div className="w-10 h-10 rounded-full bg-[#F4EFE4] text-[#8A7348] font-bold text-sm flex items-center justify-center shrink-0">
+                              {item.authorName.slice(0, 1)}
+                            </div>
+                          )}
                           <div>
                             <div className="flex items-center gap-1.5">
                               <span className="font-bold text-[15px] text-[#262320]">
@@ -5203,6 +5391,40 @@ export default function App() {
         </div>
       </nav>
 
+      {/* 프로필 사진 크게 보기 팝업 모달 */}
+      {zoomedProfile && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setZoomedProfile(null)}
+        >
+          <div
+            className="relative w-full max-w-xs bg-[#1E1C1A] rounded-3xl p-4 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between text-white px-1">
+              <span className="font-bold text-sm truncate">
+                {zoomedProfile.name}님 프로필
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoomedProfile(null)}
+                className="p-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition"
+                title="닫기"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="w-full aspect-square rounded-2xl overflow-hidden bg-black">
+              <img
+                src={zoomedProfile.src}
+                alt={`${zoomedProfile.name} 프로필 사진`}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 로그아웃 확인 모달 */}
       {showLogoutModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
@@ -5487,6 +5709,55 @@ export default function App() {
               </form>
             ) : (
               <form onSubmit={handleSaveProfile} className="space-y-3.5">
+                {/* 프로필 사진 변경 */}
+                <div className="flex flex-col items-center gap-2 pb-1">
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => profilePhotoInputRef.current?.click()}
+                      className="w-20 h-20 rounded-full bg-[#FAF8F5] border-2 border-dashed border-[#D8CEBE] hover:border-[#C49A45] flex items-center justify-center overflow-hidden transition group"
+                      title="프로필 사진 변경"
+                    >
+                      {profileForm.photoUrl ? (
+                        <img
+                          src={profileForm.photoUrl}
+                          alt="프로필 미리보기"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-1 text-[#8E8478] group-hover:text-[#C49A45]">
+                          <Camera className="w-6 h-6" />
+                          <span className="text-[10px] font-semibold">사진 추가</span>
+                        </div>
+                      )}
+                    </button>
+                    {profileForm.photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProfileForm((prev) => ({ ...prev, photoUrl: '' }))
+                        }
+                        className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#262320] text-white flex items-center justify-center shadow hover:bg-rose-600 transition"
+                        title="사진 삭제"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    ref={profilePhotoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleProfilePhotoChange}
+                    className="hidden"
+                  />
+                  <p className="text-[11px] text-[#8E8478] text-center">
+                    {isCompressingPhoto
+                      ? '사진을 압축하는 중입니다...'
+                      : '클릭하여 변경 (320×320 자동 압축)'}
+                  </p>
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5349] mb-1">
                     이름
@@ -5602,7 +5873,8 @@ export default function App() {
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
+                    disabled={isCompressingPhoto}
+                    className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] disabled:opacity-60 transition"
                   >
                     저장하기
                   </button>
