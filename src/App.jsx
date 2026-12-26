@@ -2501,8 +2501,13 @@ export default function App() {
     if (!firebaseUser || !currentUser) return;
     const titleTrimmed = newNotice.title.trim();
     const contentTrimmed = newNotice.content.trim();
-    if (!titleTrimmed || !contentTrimmed) {
-      showToast('공지사항 제목과 내용을 모두 입력해 주세요.');
+    const imageUrl = newNotice.imageUrl || '';
+    if (!titleTrimmed) {
+      showToast('공지사항 제목을 입력해 주세요.');
+      return;
+    }
+    if (!contentTrimmed && !imageUrl) {
+      showToast('공지사항 내용 또는 이미지를 입력해 주세요.');
       return;
     }
     const id = `notice-${Date.now()}`;
@@ -2513,7 +2518,7 @@ export default function App() {
           id,
           title: titleTrimmed,
           content: contentTrimmed,
-          imageUrl: newNotice.imageUrl || '',
+          imageUrl,
           date: todayStr,
           authorName: currentUser.name,
           createdAt: Date.now(),
@@ -2580,8 +2585,13 @@ export default function App() {
     if (!firebaseUser) return;
     const titleTrimmed = editingNoticeForm.title.trim();
     const contentTrimmed = editingNoticeForm.content.trim();
-    if (!titleTrimmed || !contentTrimmed) {
-      showToast('공지사항 제목과 내용을 모두 입력해 주세요.');
+    const imageUrl = editingNoticeForm.imageUrl || '';
+    if (!titleTrimmed) {
+      showToast('공지사항 제목을 입력해 주세요.');
+      return;
+    }
+    if (!contentTrimmed && !imageUrl) {
+      showToast('공지사항 내용 또는 이미지를 입력해 주세요.');
       return;
     }
 
@@ -2589,7 +2599,7 @@ export default function App() {
       ...notice,
       title: titleTrimmed,
       content: contentTrimmed,
-      imageUrl: editingNoticeForm.imageUrl || '',
+      imageUrl,
       updatedAt: Date.now(),
     };
 
