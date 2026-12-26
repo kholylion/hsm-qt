@@ -114,6 +114,45 @@ const compressImageToSquareJpeg = (file, size = 320, quality = 0.75) => {
 };
 
 /**
+ * 공지사항용 이미지를 비율을 유지한 채 최대 너비 960px 이하의
+ * JPEG(품질 75%) 데이터 URL로 자동 압축합니다.
+ */
+const compressNoticeImage = (file, maxWidth = 960, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('이미지 파일만 업로드할 수 있습니다.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, maxWidth / img.width);
+          const width = Math.max(1, Math.round(img.width * scale));
+          const height = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve(dataUrl);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error('이미지를 불러올 수 없습니다.'));
+      img.src = event.target.result;
+    };
+    reader.onerror = () => reject(new Error('파일을 읽을 수 없습니다.'));
+    reader.readAsDataURL(file);
+  });
+};
+
+/**
  * 앱 시작 시 표시되는 '나돌묵' 스플래시 화면 컴포넌트
  */
 function NadolmukSplash({ fading }) {
@@ -697,12 +736,14 @@ export default function App() {
   const [adminEmails, setAdminEmails] = useState([SUPER_ADMIN_ID]);
   const [devotions, setDevotions] = useState([]);
   const [meditations, setMeditations] = useState([]);
+  const [visits, setVisits] = useState([]);
   const [notices, setNotices] = useState(DEFAULT_NOTICES);
   const [showNotices, setShowNotices] = useState(false);
   const [expandedNoticeId, setExpandedNoticeId] = useState(null);
-  const [newNotice, setNewNotice] = useState({ title: '', content: '' });
+  const [newNotice, setNewNotice] = useState({ title: '', content: '', imageUrl: '' });
   const [editingNoticeId, setEditingNoticeId] = useState(null);
-  const [editingNoticeForm, setEditingNoticeForm] = useState({ title: '', content: '' });
+  const [editingNoticeForm, setEditingNoticeForm] = useState({ title: '', content: '', imageUrl: '' });
+  const [isCompressingNoticeImage, setIsCompressingNoticeImage] = useState(false);
   const [noticePage, setNoticePage] = useState(1);
   const [adminNoticePage, setAdminNoticePage] = useState(1);
   const NOTICES_PER_PAGE = 5;
@@ -743,6 +784,7 @@ export default function App() {
     const adminsRef = collection(db, 'artifacts', appId, 'public', 'data', 'admins');
     const devotionsRef = collection(db, 'artifacts', appId, 'public', 'data', 'devotions');
     const meditationsRef = collection(db, 'artifacts', appId, 'public', 'data', 'meditations');
+    const visitsRef = collection(db, 'artifacts', appId, 'public', 'data', 'visits');
     const noticesRef = collection(db, 'artifacts', appId, 'public', 'data', 'notices');
 
     const unsubMembers = onSnapshot(
@@ -787,6 +829,15 @@ export default function App() {
       (err) => console.error('meditations snapshot error:', err)
     );
 
+    const unsubVisits = onSnapshot(
+      visitsRef,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+        setVisits(list);
+      },
+      (err) => console.error('visits snapshot error:', err)
+    );
+
     const unsubNotices = onSnapshot(
       noticesRef,
       (snap) => {
@@ -814,9 +865,26 @@ export default function App() {
       unsubAdmins();
       unsubDevotions();
       unsubMeditations();
+      unsubVisits();
       unsubNotices();
     };
   }, [firebaseUser]);
+
+  // 로그인한 성도의 오늘 방문 기록을 하루 1회 자동 저장
+  useEffect(() => {
+    if (!firebaseUser || !db || !currentUser?.uid) return;
+    const visitId = `${todayStr}_${currentUser.uid}`;
+    const visitRef = doc(db, 'artifacts', appId, 'public', 'data', 'visits', visitId);
+    setDoc(
+      visitRef,
+      {
+        date: todayStr,
+        userId: currentUser.uid,
+        visitedAt: Date.now(),
+      },
+      { merge: true }
+    ).catch((err) => console.error('visit record error:', err));
+  }, [firebaseUser, currentUser?.uid, todayStr]);
 
   useEffect(() => {
     try {
@@ -886,12 +954,13 @@ export default function App() {
 
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const [showDeleteEmailMembersModal, setShowDeleteEmailMembersModal] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState(null);
   const [memberToEdit, setMemberToEdit] = useState(null);
   const [editMemberForm, setEditMemberForm] = useState({
     name: '',
+    email: '',
     cellGroup: 'cell-1',
+    photoUrl: '',
   });
   const [meditationToDelete, setMeditationToDelete] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -939,6 +1008,24 @@ export default function App() {
       showToast(err?.message || '사진 처리 중 오류가 발생했습니다.');
     } finally {
       setIsCompressingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  // 공지사항 이미지 선택 및 자동 압축 핸들러 (최대 너비 960px, JPEG 75%)
+  const handleSelectNoticeImage = async (e, targetFormSetter) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsCompressingNoticeImage(true);
+    try {
+      const compressedDataUrl = await compressNoticeImage(file, 960, 0.75);
+      targetFormSetter((prev) => ({ ...prev, imageUrl: compressedDataUrl }));
+      showToast('공지 이미지가 자동 압축되어 첨부되었습니다.');
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || '이미지 처리 중 오류가 발생했습니다.');
+    } finally {
+      setIsCompressingNoticeImage(false);
       e.target.value = '';
     }
   };
@@ -1268,16 +1355,6 @@ export default function App() {
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   }, [members, memberSearch]);
 
-  // 기존 이메일(@ 포함)로 가입한 회원 목록 (최고 관리자 제외)
-  const emailMembers = useMemo(() => {
-    return members.filter((m) => {
-      if (isSuperAdminAccount(m)) return false;
-      const idStr = String(m.loginId || '');
-      const emailStr = String(m.email || '');
-      return idStr.includes('@') || emailStr.includes('@');
-    });
-  }, [members]);
-
   const groupedMembersByCell = useMemo(() => {
     const groups = [];
     const cellOrder = new Map(CELL_GROUPS.map((c, idx) => [c.id, idx]));
@@ -1332,6 +1409,7 @@ export default function App() {
 
   const dailyStats = useMemo(() => {
     const list = meditations.filter((m) => m.date === statsDate);
+    const visitCount = visits.filter((v) => v.date === statsDate).length;
     const byCell = {};
     CELL_GROUPS.forEach((c) => {
       byCell[c.id] = { id: c.id, name: c.name, count: 0, writers: [] };
@@ -1356,9 +1434,10 @@ export default function App() {
     });
     return {
       total: list.length,
+      visits: visitCount,
       cellList: Object.values(byCell),
     };
-  }, [meditations, statsDate]);
+  }, [meditations, visits, statsDate]);
 
   const dailyTrendChart = useMemo(() => {
     const monthPrefix = statsDate.slice(0, 7);
@@ -1422,6 +1501,9 @@ export default function App() {
     const list = meditations.filter(
       (m) => m.date && m.date.startsWith(statsMonth)
     );
+    const monthVisitCount = visits.filter(
+      (v) => v.date && v.date.startsWith(statsMonth)
+    ).length;
     const uniqueUsers = new Set(list.map((m) => m.userId));
     const byCell = {};
     const byDate = {};
@@ -1473,10 +1555,11 @@ export default function App() {
     return {
       total: list.length,
       participants: uniqueUsers.size,
+      visits: monthVisitCount,
       cellList,
       dateList,
     };
-  }, [meditations, statsMonth]);
+  }, [meditations, visits, statsMonth]);
 
   const personalMonthlyStats = useMemo(() => {
     const monthMeds = meditations.filter(
@@ -1658,8 +1741,8 @@ export default function App() {
 
   const handleDownloadDailyStatsCSV = () => {
     const lines = [
-      ['날짜', '총 묵상 수'].map(escapeCsvValue).join(','),
-      [statsDate, dailyStats.total].map(escapeCsvValue).join(','),
+      ['날짜', '총 묵상 수', '방문자 수'].map(escapeCsvValue).join(','),
+      [statsDate, dailyStats.total, dailyStats.visits].map(escapeCsvValue).join(','),
       '',
       ['속교회', '묵상 건수', '작성자 명단'].map(escapeCsvValue).join(','),
       ...dailyStats.cellList.map((cell) => {
@@ -1675,8 +1758,8 @@ export default function App() {
 
   const handleDownloadMonthlyStatsCSV = () => {
     const lines = [
-      ['대상 월', '총 묵상 수', '참여 인원'].map(escapeCsvValue).join(','),
-      [statsMonth, monthlyStats.total, monthlyStats.participants]
+      ['대상 월', '총 묵상 수', '참여 인원', '월별 방문자 수'].map(escapeCsvValue).join(','),
+      [statsMonth, monthlyStats.total, monthlyStats.participants, monthlyStats.visits]
         .map(escapeCsvValue)
         .join(','),
       '',
@@ -2074,64 +2157,13 @@ export default function App() {
     }
   };
 
-  // 관리자: 기존 이메일(@ 포함) 가입자 일괄 삭제
-  const handleConfirmDeleteEmailMembers = async () => {
-    if (!firebaseUser || emailMembers.length === 0) return;
-    try {
-      const targetUids = new Set(emailMembers.map((m) => m.uid));
-      const targetMeds = meditations.filter((m) => targetUids.has(m.userId));
-
-      await Promise.all(
-        targetMeds.map((m) =>
-          deleteDoc(
-            doc(db, 'artifacts', appId, 'public', 'data', 'meditations', m.id)
-          )
-        )
-      );
-      await Promise.all(
-        emailMembers.map((m) =>
-          deleteDoc(
-            doc(db, 'artifacts', appId, 'public', 'data', 'members', m.uid)
-          )
-        )
-      );
-      const adminTargets = emailMembers
-        .map((m) => m.email)
-        .filter(
-          (email) =>
-            email &&
-            normalizeId(email) !== normalizeId(SUPER_ADMIN_ID) &&
-            adminEmails.includes(email)
-        );
-      await Promise.all(
-        adminTargets.map((email) =>
-          deleteDoc(
-            doc(
-              db,
-              'artifacts',
-              appId,
-              'public',
-              'data',
-              'admins',
-              encodeURIComponent(email)
-            )
-          )
-        )
-      );
-
-      setShowDeleteEmailMembersModal(false);
-      showToast(`이메일 가입자 ${emailMembers.length}명이 삭제되었습니다.`);
-    } catch (err) {
-      console.error(err);
-      showToast('이메일 가입자 일괄 삭제 중 오류가 발생했습니다.');
-    }
-  };
-
   const openEditMemberModal = (member) => {
     setMemberToEdit(member);
     setEditMemberForm({
       name: member.name || '',
+      email: member.loginId || member.email || '',
       cellGroup: member.cellGroup || 'cell-1',
+      photoUrl: member.photoUrl || '',
     });
   };
 
@@ -2139,18 +2171,36 @@ export default function App() {
     e.preventDefault();
     if (!memberToEdit || !firebaseUser) return;
     const trimmedName = editMemberForm.name.trim();
+    const trimmedEmail = editMemberForm.email.trim();
     const nextCellGroup = editMemberForm.cellGroup;
-    if (!trimmedName) {
-      showToast('이름을 입력해 주세요.');
+    const nextPhotoUrl = editMemberForm.photoUrl || '';
+    if (!trimmedName || !trimmedEmail) {
+      showToast('이름과 아이디를 모두 입력해 주세요.');
       return;
     }
+
+    const emailTaken = members.some(
+      (m) =>
+        m.uid !== memberToEdit.uid &&
+        (normalizeId(m.loginId || '') === normalizeId(trimmedEmail) ||
+          normalizeEmail(m.email || '') === normalizeEmail(trimmedEmail))
+    );
+    if (emailTaken) {
+      showToast('이미 사용 중인 아이디입니다.');
+      return;
+    }
+
+    const oldEmail = memberToEdit.email;
 
     try {
       await updateDoc(
         doc(db, 'artifacts', appId, 'public', 'data', 'members', memberToEdit.uid),
         {
           name: trimmedName,
+          loginId: trimmedEmail,
+          email: trimmedEmail,
           cellGroup: nextCellGroup,
+          photoUrl: nextPhotoUrl,
         }
       );
       const userMeds = meditations.filter((m) => m.userId === memberToEdit.uid);
@@ -2161,10 +2211,36 @@ export default function App() {
             {
               authorName: trimmedName,
               cellGroup: nextCellGroup,
+              authorPhoto: nextPhotoUrl,
             }
           )
         )
       );
+      if (oldEmail && oldEmail !== trimmedEmail && adminEmails.includes(oldEmail)) {
+        await deleteDoc(
+          doc(
+            db,
+            'artifacts',
+            appId,
+            'public',
+            'data',
+            'admins',
+            encodeURIComponent(oldEmail)
+          )
+        );
+        await setDoc(
+          doc(
+            db,
+            'artifacts',
+            appId,
+            'public',
+            'data',
+            'admins',
+            encodeURIComponent(trimmedEmail)
+          ),
+          { email: trimmedEmail }
+        );
+      }
       setMemberToEdit(null);
       showToast('성도 정보가 수정되었습니다.');
     } catch (err) {
@@ -2437,12 +2513,13 @@ export default function App() {
           id,
           title: titleTrimmed,
           content: contentTrimmed,
+          imageUrl: newNotice.imageUrl || '',
           date: todayStr,
           authorName: currentUser.name,
           createdAt: Date.now(),
         }
       );
-      setNewNotice({ title: '', content: '' });
+      setNewNotice({ title: '', content: '', imageUrl: '' });
       setNoticePage(1);
       setAdminNoticePage(1);
       showToast('공지사항이 등록되었습니다.');
@@ -2490,12 +2567,13 @@ export default function App() {
     setEditingNoticeForm({
       title: notice.title || '',
       content: notice.content || '',
+      imageUrl: notice.imageUrl || '',
     });
   };
 
   const cancelEditNotice = () => {
     setEditingNoticeId(null);
-    setEditingNoticeForm({ title: '', content: '' });
+    setEditingNoticeForm({ title: '', content: '', imageUrl: '' });
   };
 
   const handleSaveEditNotice = async (notice) => {
@@ -2511,6 +2589,7 @@ export default function App() {
       ...notice,
       title: titleTrimmed,
       content: contentTrimmed,
+      imageUrl: editingNoticeForm.imageUrl || '',
       updatedAt: Date.now(),
     };
 
@@ -2529,12 +2608,13 @@ export default function App() {
           {
             title: titleTrimmed,
             content: contentTrimmed,
+            imageUrl: editingNoticeForm.imageUrl || '',
             updatedAt: Date.now(),
           }
         );
       }
       setEditingNoticeId(null);
-      setEditingNoticeForm({ title: '', content: '' });
+      setEditingNoticeForm({ title: '', content: '', imageUrl: '' });
       showToast('공지사항이 수정되었습니다.');
     } catch (err) {
       console.error(err);
@@ -3276,7 +3356,26 @@ export default function App() {
                               />
                             </button>
                             {isExpanded && (
-                              <div className="mt-2 p-3 rounded-xl bg-[#FAF9F6] border border-[#EAE5DC]">
+                              <div className="mt-2 p-3 rounded-xl bg-[#FAF9F6] border border-[#EAE5DC] space-y-2.5">
+                                {notice.imageUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPopupPhoto({
+                                        url: notice.imageUrl,
+                                        name: notice.title,
+                                      })
+                                    }
+                                    className="block w-full overflow-hidden rounded-xl border border-[#EAE5DC] bg-white"
+                                    title="이미지 크게 보기"
+                                  >
+                                    <img
+                                      src={notice.imageUrl}
+                                      alt={notice.title}
+                                      className="w-full max-h-72 object-contain mx-auto"
+                                    />
+                                  </button>
+                                )}
                                 <p className="text-xs text-[#5C5349] whitespace-pre-wrap leading-relaxed">
                                   {notice.content}
                                 </p>
@@ -3855,9 +3954,50 @@ export default function App() {
                       placeholder="공지사항 내용을 입력해 주세요"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#C49A45] resize-y"
                     />
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF9F6] hover:bg-[#F4EFE4] border border-[#E5DFD5] text-xs font-semibold text-[#5C5349] cursor-pointer transition">
+                          <Camera className="w-4 h-4 text-[#C49A45]" />
+                          <span>
+                            {isCompressingNoticeImage
+                              ? '이미지 압축 중...'
+                              : newNotice.imageUrl
+                              ? '이미지 변경'
+                              : '이미지 첨부 (선택)'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleSelectNoticeImage(e, setNewNotice)}
+                            className="hidden"
+                          />
+                        </label>
+                        {newNotice.imageUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewNotice((prev) => ({ ...prev, imageUrl: '' }))
+                            }
+                            className="text-xs font-semibold text-rose-500 hover:underline"
+                          >
+                            이미지 삭제
+                          </button>
+                        )}
+                      </div>
+                      {newNotice.imageUrl && (
+                        <div className="rounded-2xl overflow-hidden border border-[#EAE5DC] bg-[#FAF9F6]">
+                          <img
+                            src={newNotice.imageUrl}
+                            alt="공지 이미지 미리보기"
+                            className="w-full max-h-56 object-contain mx-auto"
+                          />
+                        </div>
+                      )}
+                    </div>
                     <button
                       type="submit"
-                      className="w-full py-3 rounded-2xl bg-[#C49A45] hover:bg-[#B08939] text-white text-sm font-bold transition shadow-sm"
+                      disabled={isCompressingNoticeImage}
+                      className="w-full py-3 rounded-2xl bg-[#C49A45] hover:bg-[#B08939] disabled:opacity-60 text-white text-sm font-bold transition shadow-sm"
                     >
                       공지 등록하기
                     </button>
@@ -3906,6 +4046,51 @@ export default function App() {
                                     placeholder="공지사항 내용"
                                     className="w-full px-3 py-2 rounded-xl bg-white border border-[#E5DFD5] text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#C49A45] resize-y"
                                   />
+                                  <div className="space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F4EFE4] border border-[#E5DFD5] text-xs font-semibold text-[#5C5349] cursor-pointer transition">
+                                        <Camera className="w-3.5 h-3.5 text-[#C49A45]" />
+                                        <span>
+                                          {isCompressingNoticeImage
+                                            ? '압축 중...'
+                                            : editingNoticeForm.imageUrl
+                                            ? '이미지 변경'
+                                            : '이미지 첨부'}
+                                        </span>
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          onChange={(e) =>
+                                            handleSelectNoticeImage(e, setEditingNoticeForm)
+                                          }
+                                          className="hidden"
+                                        />
+                                      </label>
+                                      {editingNoticeForm.imageUrl && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setEditingNoticeForm((prev) => ({
+                                              ...prev,
+                                              imageUrl: '',
+                                            }))
+                                          }
+                                          className="text-xs font-semibold text-rose-500 hover:underline"
+                                        >
+                                          이미지 삭제
+                                        </button>
+                                      )}
+                                    </div>
+                                    {editingNoticeForm.imageUrl && (
+                                      <div className="rounded-xl overflow-hidden border border-[#EAE5DC] bg-white">
+                                        <img
+                                          src={editingNoticeForm.imageUrl}
+                                          alt="수정 공지 이미지 미리보기"
+                                          className="w-full max-h-48 object-contain mx-auto"
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
                                   <div className="flex justify-end gap-1.5">
                                     <button
                                       type="button"
@@ -3916,8 +4101,9 @@ export default function App() {
                                     </button>
                                     <button
                                       type="button"
+                                      disabled={isCompressingNoticeImage}
                                       onClick={() => handleSaveEditNotice(notice)}
-                                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#262320] text-white hover:bg-[#3A3531] flex items-center gap-1 transition"
+                                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#262320] text-white hover:bg-[#3A3531] disabled:opacity-60 flex items-center gap-1 transition"
                                     >
                                       <Check className="w-3.5 h-3.5" />
                                       저장
@@ -3926,13 +4112,32 @@ export default function App() {
                                 </div>
                               ) : (
                                 <div className="flex items-start justify-between gap-2">
-                                  <div className="min-w-0 space-y-1">
+                                  <div className="min-w-0 space-y-1 flex-1">
                                     <p className="text-xs font-bold text-[#C49A45]">
                                       {notice.date}
                                     </p>
                                     <p className="text-sm font-bold text-[#262320]">
                                       {notice.title}
                                     </p>
+                                    {notice.imageUrl && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPopupPhoto({
+                                            url: notice.imageUrl,
+                                            name: notice.title,
+                                          })
+                                        }
+                                        className="block w-full overflow-hidden rounded-xl border border-[#EAE5DC] bg-white my-1.5"
+                                        title="이미지 크게 보기"
+                                      >
+                                        <img
+                                          src={notice.imageUrl}
+                                          alt={notice.title}
+                                          className="w-full max-h-48 object-contain mx-auto"
+                                        />
+                                      </button>
+                                    )}
                                     <p className="text-xs text-[#5C5349] whitespace-pre-wrap leading-relaxed">
                                       {notice.content}
                                     </p>
@@ -4181,13 +4386,23 @@ export default function App() {
                             <ChevronRight className="w-5 h-5" />
                           </button>
                         </div>
-                        <div className="p-4 rounded-2xl bg-[#FBF2DC] flex items-center justify-between">
-                          <span className="text-sm font-semibold text-[#7A5C1E]">
-                            {statsDate} 총 묵상 수
-                          </span>
-                          <span className="text-2xl font-bold text-[#9A7428]">
-                            {dailyStats.total}건
-                          </span>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="p-4 rounded-2xl bg-[#FBF2DC] text-center">
+                            <p className="text-xs font-semibold text-[#7A5C1E]">
+                              총 묵상 수
+                            </p>
+                            <p className="text-2xl font-bold text-[#9A7428] mt-1">
+                              {dailyStats.total}건
+                            </p>
+                          </div>
+                          <div className="p-4 rounded-2xl bg-[#EEF2FF] text-center">
+                            <p className="text-xs font-semibold text-[#3730A3]">
+                              일별 방문 수
+                            </p>
+                            <p className="text-2xl font-bold text-[#4F46E5] mt-1">
+                              {dailyStats.visits}명
+                            </p>
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -4521,16 +4736,16 @@ export default function App() {
                             <p className="text-xs font-semibold text-[#7A5C1E]">
                               총 묵상 수
                             </p>
-                            <p className="text-xl font-bold text-[#9A7428] mt-1">
+                            <p className="text-2xl font-bold text-[#9A7428] mt-1">
                               {monthlyStats.total}건
                             </p>
                           </div>
-                          <div className="p-4 rounded-2xl bg-[#EBF7F2] text-center">
-                            <p className="text-xs font-semibold text-[#047857]">
-                              참여 인원
+                          <div className="p-4 rounded-2xl bg-[#EEF2FF] text-center">
+                            <p className="text-xs font-semibold text-[#3730A3]">
+                              월별 방문자 수
                             </p>
-                            <p className="text-xl font-bold text-[#059669] mt-1">
-                              {monthlyStats.participants}명
+                            <p className="text-2xl font-bold text-[#4F46E5] mt-1">
+                              {monthlyStats.visits}명
                             </p>
                           </div>
                         </div>
@@ -4732,16 +4947,31 @@ export default function App() {
                             <ChevronRight className="w-5 h-5" />
                           </button>
                         </div>
-
-                        <div className="relative">
-                          <Search className="w-4 h-4 text-[#A9A094] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            value={personalSearch}
-                            onChange={(e) => setPersonalSearch(e.target.value)}
-                            placeholder="성도 이름 또는 속교회 검색..."
-                            className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
-                          />
+                        <div className="grid grid-cols-3 gap-2">
+                          <div className="p-3.5 rounded-2xl bg-[#FBF2DC] text-center">
+                            <p className="text-[11px] font-semibold text-[#7A5C1E]">
+                              총 묵상 수
+                            </p>
+                            <p className="text-lg font-bold text-[#9A7428] mt-1">
+                              {monthlyStats.total}건
+                            </p>
+                          </div>
+                          <div className="p-3.5 rounded-2xl bg-[#EBF7F2] text-center">
+                            <p className="text-[11px] font-semibold text-[#047857]">
+                              참여 인원
+                            </p>
+                            <p className="text-lg font-bold text-[#059669] mt-1">
+                              {monthlyStats.participants}명
+                            </p>
+                          </div>
+                          <div className="p-3.5 rounded-2xl bg-[#EEF2FF] text-center">
+                            <p className="text-[11px] font-semibold text-[#3730A3]">
+                              월별 방문자 수
+                            </p>
+                            <p className="text-lg font-bold text-[#4F46E5] mt-1">
+                              {monthlyStats.visits}명
+                            </p>
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -5076,21 +5306,6 @@ export default function App() {
                     </div>
                   </div>
 
-                  {emailMembers.length > 0 && (
-                    <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-rose-700">
-                        이메일(@) 가입자 {emailMembers.length}명이 있습니다.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowDeleteEmailMembersModal(true)}
-                        className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shrink-0 transition"
-                      >
-                        일괄 삭제
-                      </button>
-                    </div>
-                  )}
-
                   <div className="relative">
                     <Search className="w-4 h-4 text-[#A9A094] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
@@ -5112,16 +5327,38 @@ export default function App() {
                           key={m.uid}
                           className="py-3 flex items-center justify-between gap-2"
                         >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-sm text-[#262320]">
-                              {m.name}{' '}
-                              <span className="text-xs font-normal text-[#8E8478]">
-                                · {getCellGroupName(m.cellGroup)}
-                              </span>
-                            </p>
-                            <p className="text-xs text-[#8E8478] truncate">
-                              아이디: {m.loginId || m.email || '-'} · 생년월일: {m.birthDate || '-'}
-                            </p>
+                          <div className="flex items-center gap-3 min-w-0">
+                            {m.photoUrl ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPopupPhoto({ url: m.photoUrl, name: m.name })
+                                }
+                                className="w-10 h-10 rounded-full overflow-hidden border border-[#EAE5DC] shrink-0 focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                                title={`${m.name}님 프로필 사진 크게 보기`}
+                              >
+                                <img
+                                  src={m.photoUrl}
+                                  alt={`${m.name} 프로필`}
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
+                            ) : (
+                              <div className="w-10 h-10 rounded-full bg-[#F4EFE4] text-[#8A7348] font-bold text-sm flex items-center justify-center shrink-0">
+                                {(m.name || '?').slice(0, 1)}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-[#262320]">
+                                {m.name}{' '}
+                                <span className="text-xs font-normal text-[#8E8478]">
+                                  · {getCellGroupName(m.cellGroup)}
+                                </span>
+                              </p>
+                              <p className="text-xs text-[#8E8478] truncate">
+                                아이디: {m.loginId || m.email || '-'} · 생년월일: {m.birthDate || '-'}
+                              </p>
+                            </div>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
@@ -5167,13 +5404,35 @@ export default function App() {
                                 key={m.uid}
                                 className="py-2.5 flex items-center justify-between gap-2"
                               >
-                                <div className="min-w-0">
-                                  <p className="font-semibold text-sm text-[#262320]">
-                                    {m.name}
-                                  </p>
-                                  <p className="text-xs text-[#8E8478] truncate">
-                                    아이디: {m.loginId || m.email || '-'} · 생년월일: {m.birthDate || '-'}
-                                  </p>
+                                <div className="flex items-center gap-3 min-w-0">
+                                  {m.photoUrl ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPopupPhoto({ url: m.photoUrl, name: m.name })
+                                      }
+                                      className="w-9 h-9 rounded-full overflow-hidden border border-[#EAE5DC] shrink-0 focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                                      title={`${m.name}님 프로필 사진 크게 보기`}
+                                    >
+                                      <img
+                                        src={m.photoUrl}
+                                        alt={`${m.name} 프로필`}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    </button>
+                                  ) : (
+                                    <div className="w-9 h-9 rounded-full bg-[#F4EFE4] text-[#8A7348] font-bold text-xs flex items-center justify-center shrink-0">
+                                      {(m.name || '?').slice(0, 1)}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-sm text-[#262320]">
+                                      {m.name}
+                                    </p>
+                                    <p className="text-xs text-[#8E8478] truncate">
+                                      아이디: {m.loginId || m.email || '-'} · 생년월일: {m.birthDate || '-'}
+                                    </p>
+                                  </div>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
                                   <button
@@ -5441,43 +5700,10 @@ export default function App() {
           </div>
         )}
 
-        {/* 이메일 가입자 일괄 삭제 확인 모달 */}
-        {showDeleteEmailMembersModal && (
-          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
-              <div className="flex items-center gap-2 text-rose-600 font-bold">
-                <AlertTriangle className="w-5 h-5" />
-                <span>이메일 가입자 일괄 삭제</span>
-              </div>
-              <p className="text-sm text-gray-600 leading-relaxed">
-                이메일(@)로 가입한 회원 <strong>{emailMembers.length}명</strong>의
-                계정과 작성한 묵상 글, 관리자 권한을 모두 삭제하시겠습니까? 삭제된
-                회원은 즉시 자동 로그아웃됩니다.
-              </p>
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteEmailMembersModal(false)}
-                  className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
-                >
-                  취소
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmDeleteEmailMembers}
-                  className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition"
-                >
-                  모두 삭제
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* 관리자 성도 정보 수정 모달 */}
         {memberToEdit && (
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[#262320] font-bold">
                   <Pencil className="w-4 h-4 text-[#C49A45]" />
@@ -5493,6 +5719,51 @@ export default function App() {
                 </button>
               </div>
               <form onSubmit={handleSaveMemberEdit} className="space-y-3.5">
+                {/* 프로필 사진 변경/삭제 */}
+                <div className="flex flex-col items-center gap-2 pb-1">
+                  <div className="relative">
+                    <label className="w-20 h-20 rounded-full bg-[#F4F1EA] border-2 border-dashed border-[#D6CEBF] flex items-center justify-center overflow-hidden cursor-pointer hover:border-[#C49A45] transition">
+                      {editMemberForm.photoUrl ? (
+                        <img
+                          src={editMemberForm.photoUrl}
+                          alt="성도 프로필 미리보기"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center text-[#8C7A6B]">
+                          <Camera className="w-6 h-6" />
+                          <span className="text-[10px] mt-0.5 font-medium">
+                            사진 추가
+                          </span>
+                        </div>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleSelectPhoto(e, setEditMemberForm)}
+                        className="hidden"
+                      />
+                    </label>
+                    {editMemberForm.photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditMemberForm((prev) => ({ ...prev, photoUrl: '' }))
+                        }
+                        className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-[#262320] text-white flex items-center justify-center shadow"
+                        title="사진 삭제"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#8C7A6B]">
+                    {isCompressingPhoto
+                      ? '사진 압축 중...'
+                      : '사진 클릭 시 변경 (320×320 자동 압축)'}
+                  </p>
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-[#5C5349] mb-1">
                     이름
@@ -5507,6 +5778,23 @@ export default function App() {
                       })
                     }
                     placeholder="성함을 입력해 주세요"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#5C5349] mb-1">
+                    아이디
+                  </label>
+                  <input
+                    type="text"
+                    value={editMemberForm.email}
+                    onChange={(e) =>
+                      setEditMemberForm({
+                        ...editMemberForm,
+                        email: e.target.value,
+                      })
+                    }
+                    placeholder="아이디를 입력해 주세요"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD5] text-sm focus:outline-none focus:ring-2 focus:ring-[#C49A45]"
                   />
                 </div>
@@ -5541,7 +5829,8 @@ export default function App() {
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] transition"
+                    disabled={isCompressingPhoto}
+                    className="flex-1 py-2.5 rounded-2xl bg-[#262320] text-white text-sm font-semibold hover:bg-[#3A3531] disabled:opacity-60 transition"
                   >
                     저장하기
                   </button>
