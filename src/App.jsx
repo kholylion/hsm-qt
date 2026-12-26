@@ -963,6 +963,7 @@ export default function App() {
     photoUrl: '',
   });
   const [meditationToDelete, setMeditationToDelete] = useState(null);
+  const [noticeToDelete, setNoticeToDelete] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [profileVerified, setProfileVerified] = useState(false);
   const [profilePasswordCheck, setProfilePasswordCheck] = useState('');
@@ -4163,7 +4164,7 @@ export default function App() {
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => handleDeleteNotice(notice.id)}
+                                      onClick={() => setNoticeToDelete(notice)}
                                       className="p-2 text-[#B4ABA0] hover:text-rose-500 rounded-lg transition"
                                       title="공지 삭제"
                                     >
@@ -5876,6 +5877,43 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleConfirmDeleteMeditation}
+                  className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold"
+                >
+                  삭제하기
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 공지사항 삭제 확인 모달 */}
+        {noticeToDelete && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+              <div className="flex items-center gap-2 text-rose-600 font-bold">
+                <AlertTriangle className="w-5 h-5" />
+                <span>공지사항 삭제 확인</span>
+              </div>
+              <p className="text-sm text-gray-600 leading-relaxed">
+                <strong>{noticeToDelete.title}</strong>
+                <br />
+                이 공지사항을 정말 삭제하시겠습니까?
+              </p>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setNoticeToDelete(null)}
+                  className="flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-700 text-sm font-semibold"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const targetId = noticeToDelete.id;
+                    setNoticeToDelete(null);
+                    await handleDeleteNotice(targetId);
+                  }}
                   className="flex-1 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold"
                 >
                   삭제하기
