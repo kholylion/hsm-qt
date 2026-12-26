@@ -5569,11 +5569,11 @@ export default function App() {
         {popupPhoto && (
           <div
             onClick={() => setPopupPhoto(null)}
-            className="fixed inset-0 z-[60] bg-black/80 flex flex-col items-center justify-center p-6"
+            className="fixed inset-0 z-[60] bg-black/80 flex flex-col items-center justify-center p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative max-w-xs w-full flex flex-col items-center gap-3"
+              className="relative max-w-lg w-full flex flex-col items-center gap-3"
             >
               <button
                 type="button"
@@ -5585,10 +5585,10 @@ export default function App() {
               </button>
               <img
                 src={popupPhoto.url}
-                alt={`${popupPhoto.name} 프로필 사진`}
-                className="w-72 h-72 rounded-3xl object-cover shadow-2xl border-2 border-white/20"
+                alt={`${popupPhoto.name} 이미지`}
+                className="max-w-full max-h-[78vh] w-auto h-auto rounded-2xl object-contain shadow-2xl border-2 border-white/20 bg-black/40"
               />
-              <p className="text-white text-sm font-semibold">{popupPhoto.name}님</p>
+              <p className="text-white text-sm font-semibold">{popupPhoto.name}</p>
             </div>
           </div>
         )}
